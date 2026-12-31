@@ -38,7 +38,7 @@ def next_posts(posts, model, as_of):
                          "low": views(low), "high": views(high)})
 
 def make_plan(c, budget, rate=0.5, floor=5000, max_posts=2):
-    price = np.maximum(floor, c.usual * rate).round(-2)
+    price = c["price"] if "price" in c else np.maximum(floor, c.usual * rate).round(-2)
     clean = c.status == "no unusual pattern"
     eligible = (c.fit >= 0.1) & (c.avoid == 0)
     # Policy: unclear creators count at the low estimate, get one post and limited money.
@@ -83,17 +83,25 @@ def make_plan(c, budget, rate=0.5, floor=5000, max_posts=2):
                              "range_80": [int(r.low), int(r.high)], "price": float(price[n]),
                              "audit": r.status, "to_check": r.notes} for n, r in c.iterrows()}}
 
-def run(posts, model, budget=1_000_000, brand=("skincare", "sunscreen"), avoid=(), as_of=None, exclude=()):
+def aliases(posts):
+    return {h: f"C{i:03d}" for i, h in enumerate(sorted(posts.creator.unique()), 1)}
+
+def candidates(posts, model, brand, avoid, as_of):
+    trends = trend_scout(posts, as_of)
+    c = next_posts(posts, model, as_of).join(audit(posts, as_of, brand, avoid), how="inner")
+    c = c.rename(index=aliases(posts))
+    c["growth"] = [trends.get(t, {}).get("growth", 0.0) for t in c.topic]
+    return c, trends
+
+def run(posts, model, budget=1_000_000, brand=("skincare", "sunscreen"), avoid=(), as_of=None,
+        exclude=()):
     if as_of is None:  # start of the test period, which the model has not seen
         as_of = posts.loc[posts.split == "test", "upload_date"].min()
     as_of = pd.Timestamp(as_of)
-    trends = trend_scout(posts, as_of)
-    c = next_posts(posts, model, as_of).join(audit(posts, as_of, brand, avoid), how="inner")
-    names = {h: f"C{i:03d}" for i, h in enumerate(sorted(posts.creator.unique()), 1)}
-    c = c.rename(index=names).drop(index=list(exclude), errors="ignore")
+    c, trends = candidates(posts, model, brand, avoid, as_of)
+    c = c.drop(index=list(exclude), errors="ignore")
     if c.empty:
         raise ValueError("No creators left after exclusions")
-    c["growth"] = [trends.get(t, {}).get("growth", 0.0) for t in c.topic]
     return {"as_of": str(as_of.date()), **make_plan(c, budget), "trends": trends}
 
 def main():
