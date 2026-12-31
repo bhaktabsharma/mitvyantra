@@ -37,7 +37,7 @@ def build(data="data", out="report.pdf"):
     head("1. Data")
     text("YouNiverse (Ribeiro and West, ICWSM 2021), CC BY 4.0, zenodo.org/records/4650046. "
          "A seeded sample of Howto and Style channels, posts from 2017. Posts under 60 days old "
-         "at crawl time are removed. Creator and video IDs are hashed. Prices are simulated.")
+         "at crawl time are removed. Creator and video IDs are HMAC-SHA256 pseudonyms. Prices are simulated.")
     table([["Measure", "Value"]] + [[k, q[k]] for k in
           ("rows_in", "rows_out", "creators", "duplicates", "too_new", "first", "last") if k in q])
     head("2. Model")
@@ -63,7 +63,7 @@ def build(data="data", out="report.pdf"):
     if llm:
         text(f"{llm['posts']} posts, {llm['skipped']} skipped, language model {llm['llm']}.")
     head("Plan backtest: later views at the same budget (two pool rules)")
-    table([["Price rule", "Compared with", "Our views", "Their views", "Cutoffs won"]] +
+    table([["Pool | price rule", "Compared with", "Our views", "Their views", "Cutoffs won"]] +
           [[rule, base, v["our_views"], v["their_views"], f"{v['cutoffs_won']}/{v['cutoffs']}"]
            for rule, group in pt.items() for base, v in group.items()])
     head("4. Agents and allocation")
@@ -76,8 +76,8 @@ def build(data="data", out="report.pdf"):
     head("5. Limits and reproduction")
     text("English-only data ending in 2019. View counts were recorded at crawl time, after posting. "
          "No comments, reach or audience demographics. Sampled posts are ordinary uploads, not paid "
-         "campaigns. The plan test only uses creators with two later posts (hindsight, applied to all "
-         "strategies) and its windows overlap. Unusual numbers are something to check, not proof.")
+         "campaigns. The backtest is shown with a hindsight pool (two later posts) and an "
+         "all-known pool; its windows overlap. Unusual numbers are something to check, not proof.")
     text("Reproduce: ml.sample_youniverse, ml/ingest.py, ml/train.py, ml.followers, ml.plantest, "
          "ml.llm_baseline, ml.report (see README).")
     doc = SimpleDocTemplate(str(out))
