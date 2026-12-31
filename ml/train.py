@@ -4,10 +4,12 @@ from pathlib import Path
 import joblib
 import numpy as np
 import pandas as pd
+from sklearn.base import clone
 from sklearn.ensemble import HistGradientBoostingRegressor, RandomForestRegressor
 from sklearn.linear_model import Ridge
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
+from ml.disclosures import EVALUATION
 
 FORMATS = {"tutorial": r"tutorial|how to|diy", "review": r"review|tested|first impression",
            "routine": r"routine|get ready|grwm", "haul": r"haul|unboxing"}
@@ -85,7 +87,11 @@ def train(posts, outdir):
         "by_format": {f: {"n": int(m.sum()), "model_mae": mae(y[m], pred[m]),
                           "median_mae": mae(y[m], 0), "coverage": float(inside[m].mean())}
                       for f in np.unique(te.fmt) for m in [te.fmt.to_numpy() == f]},
-        "llm_baseline": "not run"}
+        "llm_baseline": "not run", "disclosure": EVALUATION,
+        "synthetic": "synthetic" in posts}
+    rest = [f for f in FEATURES if f not in ("momentum", "fmt_lift", "n_fmt")]
+    report["mae_log_without_momentum_and_format"] = mae(
+        y, clone(models[best]).fit(tr[rest], tr.target).predict(te[rest]))
 
     out = Path(outdir)
     out.mkdir(parents=True, exist_ok=True)

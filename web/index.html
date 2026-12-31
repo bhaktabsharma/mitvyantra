@@ -16,6 +16,7 @@ button.q{background:none;color:var(--ink);border:1px solid var(--line)}button:di
 </style></head><body>
 <header><b>Mitvyantra AI</b><button class="q" id="t1">Plan</button><button class="q" id="t2">Evidence</button></header>
 <main><p id="demo" class="warn" hidden>Synthetic demo data. These are not real creators or results.</p>
+<p id="notice" class="mute"></p>
 <section id="s1"><h1>Say the goal. See where the money should go.</h1>
 <textarea id="msg" rows="3" maxlength="500" aria-label="Your goal or question">We want college students to notice our new sunscreen.</textarea>
 <p><button id="send">Send</button><button class="q" id="undo">Undo</button><button class="q" id="ok">Approve plan</button><button class="q" id="dl">Download plan</button></p>
@@ -71,5 +72,5 @@ function tab(two){$("s1").hidden=two;$("s2").hidden=!two}
 $("t1").onclick=()=>tab(false);
 $("t2").onclick=async()=>{tab(true);const S=$("s2");S.replaceChildren();
   try{const j=await call("/api/evidence");for(const [k,title] of [["data","Data quality"],["model","Model on later posts"],["language_model","Language-model baseline"],["plan_test","Plan against most-followed creators"]]){add(S,"h2",title);show(S,j[k])}}catch(e){add(S,"p",e.message)}};
-draw();call("/api/health").then(j=>$("demo").hidden=!j.demo);
+draw();call("/api/health").then(j=>{$("demo").hidden=!j.demo;$("notice").textContent=j.notice});
 </script></body></html>

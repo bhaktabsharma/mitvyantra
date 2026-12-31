@@ -21,7 +21,8 @@ def test_plan_test_respects_budget_and_cutoff(data):
     before = pd.DataFrame({"creator": ids, "date": "2017-01-01",
                            "subs": np.arange(len(ids)) * 1000 + 10000})
     rows, summary = plan_test(posts, model, before)
-    assert (rows.spent <= 1_000_000).all() and len(summary) == 2
+    assert (rows.spent <= 1_000_000).all() and len(summary) == 4
+    assert rows.pool_rule.nunique() == 2
     future = before.assign(date="2030-01-01", subs=before.subs[::-1].to_numpy())
     pd.testing.assert_frame_equal(rows, plan_test(posts, model, pd.concat([before, future]))[0])
 

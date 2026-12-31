@@ -10,6 +10,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 from app.copilot import respond
 from ml.agents import TOPICS
+from ml.disclosures import EVALUATION, SCOPE
 from ml.engine import run
 from ml.synthetic import is_synthetic
 
@@ -42,7 +43,7 @@ def _plan(s):
         raise HTTPException(422, "Unknown brand topic")
     try:
         plan = run(posts, model, s["budget"], brand, s["avoid"], exclude=s["exclude"])
-        return {**plan, "synthetic": is_synthetic(DATA)}
+        return {**plan, "synthetic": is_synthetic(DATA), "notice": f"{EVALUATION} {SCOPE}"}
     except ValueError as error:
         raise HTTPException(422, str(error))
 
@@ -84,7 +85,7 @@ def page():
 
 @app.get("/api/health")
 def health():
-    return {"ok": True, "demo": is_synthetic(DATA)}
+    return {"ok": True, "demo": is_synthetic(DATA), "notice": f"{EVALUATION} {SCOPE}"}
 
 @app.post("/api/chat")
 def chat(body: Message):

@@ -4,6 +4,7 @@ from pathlib import Path
 from reportlab.lib import colors
 from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Table
+from ml.disclosures import EVALUATION, SCOPE
 from ml.synthetic import is_synthetic
 
 def build(data="data", out="report.pdf"):
@@ -31,6 +32,7 @@ def build(data="data", out="report.pdf"):
     fake = is_synthetic(data)
     if fake:
         text("<b>SYNTHETIC DEMO DATA. Not evidence. Do not submit this file.</b>")
+    text(f"<b>{EVALUATION} {SCOPE}</b>")
     head("1. Data")
     text("YouNiverse (Ribeiro and West, ICWSM 2021), CC BY 4.0, zenodo.org/records/4650046. "
          "A seeded sample of Howto and Style channels, posts from 2017. Posts under 60 days old "
@@ -42,12 +44,16 @@ def build(data="data", out="report.pdf"):
          "(5 needed). Ridge, random forest and gradient boosting are compared on a validation period. "
          "The 80% range uses quantile boosting with conformal calibration on a later slice. "
          "Splits are by date: 60% train, 15% validation, 10% calibration, 15% test.")
-    head("3. Test results")
+    text("Prediction origin: a post's publication date. Known then: publication dates and counts "
+         "of earlier posts. Recorded later: every view and like count used in history features, "
+         "title, tags, duration, and the channel attributes used for sampling.")
+    head("3. Retrospective test results")
     mae = m.get("test_mae_log", {})
     table([["Predictor (all test posts)", "MAE on log views"]] + [[k, num(v)] for k, v in mae.items()])
     if m:
         text(f"Chosen model: {m['chosen']}. Share of results inside the 80% range: "
              f"{m['coverage_of_80_range']:.1%}. RMSE {m['test_rmse_log']:.3f}, R2 {m['test_r2']:.3f}.")
+        text(f"MAE without momentum and format features: {num(m.get('mae_log_without_momentum_and_format'))}.")
         table([["Format", "Posts", "Model MAE", "Median MAE", "Coverage"]] +
               [[f, v["n"], num(v["model_mae"]), num(v["median_mae"]), num(v["coverage"])]
                for f, v in m["by_format"].items()])
@@ -55,7 +61,7 @@ def build(data="data", out="report.pdf"):
     table([["Predictor", "MAE on log views"]] + [[k, num(v)] for k, v in llm.get("mae_log", {}).items()])
     if llm:
         text(f"{llm['posts']} posts, {llm['skipped']} skipped, language model {llm['llm']}.")
-    head("Plan test: real later views at the same budget")
+    head("Plan backtest: later views at the same budget (two pool rules)")
     table([["Price rule", "Compared with", "Our views", "Their views", "Cutoffs won"]] +
           [[rule, base, v["our_views"], v["their_views"], f"{v['cutoffs_won']}/{v['cutoffs']}"]
            for rule, group in pt.items() for base, v in group.items()])
