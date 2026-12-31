@@ -30,6 +30,16 @@ The core philosophy is **rigorous honesty over hype**:
 
 ---
 
+## Platform Preview
+
+| Campaign planning dashboard | Trends & audit dashboard |
+| :---: | :---: |
+| ![Mitvyantra campaign planning dashboard](./docs/dashboard-plan.png) | ![Mitvyantra trends and audit dashboard](./docs/dashboard-trends-audit.png) |
+
+The React interface combines goal and budget inputs with an auditable campaign plan, creator analysis, trend forecasts, agent reasoning, and evidence views.
+
+---
+
 ## System Architecture
 
 ```mermaid
