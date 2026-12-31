@@ -17,6 +17,14 @@
 
 ---
 
+## One command
+Needs Python 3.11+ and Node 22.
+
+- Linux or macOS: `sh run.sh`
+- Windows: `powershell -ExecutionPolicy Bypass -File run.ps1`
+
+The demo data is generated. Its topic trends are invented, and it plants one creator with a very low like rate and one with giveaway posts.
+
 ## Overview
 
 **Mitvyantra AI** is a decision-intelligence co-pilot for influencer campaign planning. A manager states a goal and budget; a trained model, a trend forecast, and an audit engine produce a single concrete plan that can be questioned, changed, and approved.

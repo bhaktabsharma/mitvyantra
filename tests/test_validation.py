@@ -1,10 +1,11 @@
+import joblib
 import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 from app import copilot, server
-from ml.engine import make_plan
+from ml.engine import make_plan, run
 from ml.ingest import process
-from ml.synthetic import fixture
+from ml.synthetic import build, fixture
 from ml.train import check_model
 from tests.test_engine import candidates
 
@@ -48,3 +49,10 @@ def test_health_reports_missing_model(monkeypatch, tmp_path):
 def test_main_and_classic_pages_load():
     web = TestClient(server.app)
     assert web.get("/").status_code == web.get("/classic").status_code == 200
+
+def test_demo_data_gives_the_screens_something_to_show(tmp_path):
+    build(tmp_path)
+    plan = run(pd.read_csv(tmp_path / "processed" / "posts.csv"), joblib.load(tmp_path / "model" / "intel.joblib"),
+               budget=1_000_000, brand=["sunscreen"])
+    conflicts = plan["resolution"]["conflicts"]
+    assert any(c["posts_without_flags"] > c["posts"] for c in conflicts) and len(set(plan["trends"]["sunscreen"]["history"])) > 1

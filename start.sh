@@ -6,4 +6,4 @@ else
   export DATA_DIR=data_demo
   python -m app.demo
 fi
-exec uvicorn app.server:app --host 0.0.0.0 --port "${PORT:-8000}"
+exec uvicorn app.server:app --host "${HOST:-0.0.0.0}" --port "${PORT:-8000}"

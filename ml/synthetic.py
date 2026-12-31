@@ -18,17 +18,29 @@ def fixture(n=200):
                          "title": title, "tags": "a,b"})
     return pd.DataFrame(rows)
 
+# Invented topic odds (first post, last post) so the demo trends move.
+DEMO_TOPICS = {"sunscreen": (.1, .45), "skincare": (.35, .3), "makeup": (.15, .15), "haircare": (.35, .1), "college": (.15, .2)}
+
 def build(folder):
     folder, rng, parts = Path(folder), np.random.default_rng(1), []
     for k in range(8):
         f = fixture()
         f["channel_id"] += str(k)
         f["display_id"] += f"-{k}"
-        f["title"] += " skincare"
+        progress = np.tile(np.linspace(0, 1, 200), 5)  # fixture rows run channel by channel, oldest first
+        for word, (start, end) in DEMO_TOPICS.items():
+            f.loc[rng.random(len(f)) < start + (end - start) * progress, "title"] += " " + word
         f["view_count"] = (f.view_count * rng.uniform(20, 80)).astype(int)
         f["like_count"] = (f.view_count * rng.uniform(.035, .045, len(f))).astype(int)
         parts.append(f)
-    posts = process(pd.concat(parts).assign(synthetic=True), "demo-key-not-secret")[0]
+    demo = pd.concat(parts, ignore_index=True)
+    # Planted cases so the audit and avoid-term screens have something to show.
+    odd = demo.channel_id == "E7"
+    demo.loc[odd, "view_count"] *= 5
+    demo.loc[odd, "title"] += " sunscreen skincare"  # on every post, so its topic fit is high
+    demo.loc[odd, "like_count"] = demo.loc[odd, "view_count"] // 250  # like rate far below everyone else's
+    demo.loc[(demo.channel_id == "B2") & (demo.upload_date >= "2018-10-01"), "title"] += " giveaway"
+    posts = process(demo.assign(synthetic=True), "demo-key-not-secret")[0]
     (folder / "processed").mkdir(parents=True, exist_ok=True)
     posts.to_csv(folder / "processed" / "posts.csv", index=False)
     train(posts, folder / "model")

@@ -12,3 +12,6 @@
 | 1:50 | Approve plan | From an unclear goal to a confident decision. |
 
 Record with real data, never the demo data. Say the evaluation is retrospective.
+
+If recording on demo data, say so aloud. The demo data is generated. Its topic trends are invented, and it plants one creator with a very low like rate and one with giveaway posts.
+For a disagreement that changes the plan, use a sunscreen goal with a budget of ₹10 lakh.
