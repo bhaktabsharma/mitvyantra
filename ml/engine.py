@@ -119,16 +119,38 @@ def candidates(posts, model, brand, avoid, as_of, seconds=None):
     c["growth"] = [trends.get(t, {}).get("growth", 0.0) for t in c.topic]
     return c, trends
 
-def run(posts, model, budget=1_000_000, brand=("skincare", "sunscreen"), avoid=(), as_of=None,
-        exclude=()):
+def prepare(posts, model, brand, avoid, as_of, exclude, seconds=None):
     if as_of is None:  # start of the test period, which the model has not seen
         as_of = posts.loc[posts.split == "test", "upload_date"].min()
     as_of = pd.Timestamp(as_of)
-    seconds = []
     c, trends = candidates(posts, model, brand, avoid, as_of, seconds)
     c = c.drop(index=list(exclude), errors="ignore")
     if c.empty:
         raise ValueError("No creators left after exclusions")
+    return c, trends, as_of
+
+def scenarios(posts, model, budget=1_000_000, brand=("skincare", "sunscreen"), avoid=(), as_of=None, exclude=()):
+    """Solve again at other budgets and under other rules. No constraint is ever relaxed."""
+    c = prepare(posts, model, brand, avoid, as_of, exclude)[0]
+
+    def solve(label, limit, pool=c, **rules):
+        plan = make_plan(pool, limit, **rules)
+        bought = {x["creator"]: x["posts"] for x in plan["picks"]}
+        return {"label": label, "budget": limit, "spent": plan["spent"], "posts": sum(bought.values()), "creators": sorted(bought),
+                "typical_views": int(sum(c.pred[name] * k for name, k in bought.items())),
+                "low_views": int(sum(c.low[name] * k for name, k in bought.items()))}
+
+    alternatives = [solve("Current rules", budget), solve("One post per creator", budget, max_posts=1),
+                    solve("Judged at the low estimate", budget, c.assign(pred=c.low))]
+    if (c.status == CLEAN).any():
+        alternatives.append(solve("Unflagged creators only", budget, c[c.status == CLEAN]))
+    return {"budgets": [solve(f"{p}%", max(1.0, float(round(budget * p / 100)))) for p in (50, 75, 100, 125, 150)],
+            "alternatives": alternatives}
+
+def run(posts, model, budget=1_000_000, brand=("skincare", "sunscreen"), avoid=(), as_of=None,
+        exclude=()):
+    seconds = []
+    c, trends, as_of = prepare(posts, model, brand, avoid, as_of, exclude, seconds)
     plan = make_plan(c, budget)
     unflagged = make_plan(c.assign(status=CLEAN), budget)  # what-if, only to show the audit's effect
     read = int((pd.to_datetime(posts.upload_date) < as_of).sum())

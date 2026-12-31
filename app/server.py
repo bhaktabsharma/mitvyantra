@@ -19,7 +19,7 @@ from pydantic import BaseModel, Field
 from app.copilot import respond
 from ml.agents import TOPICS
 from ml.disclosures import EVALUATION, SCOPE
-from ml.engine import run
+from ml.engine import run, scenarios
 from ml.synthetic import is_synthetic
 from ml.train import check_model
 
@@ -53,7 +53,7 @@ def load():  # load only model files you trained yourself
     return (pd.read_csv(DATA / "processed" / "posts.csv"),
             check_model(joblib.load(DATA / "model" / "intel.joblib")))
 
-def _plan(s):
+def _plan(s, solve=run):
     try:
         posts, model = load()
     except FileNotFoundError:
@@ -64,7 +64,7 @@ def _plan(s):
     if not brand:
         raise HTTPException(422, "Unknown brand topic")
     try:
-        plan = run(posts, model, s["budget"], brand, s["avoid"], exclude=s["exclude"])
+        plan = solve(posts, model, s["budget"], brand, s["avoid"], exclude=s["exclude"])
         return {**plan, "synthetic": is_synthetic(DATA), "notice": f"{EVALUATION} {SCOPE}"}
     except ValueError as error:
         raise HTTPException(422, str(error)) from error
@@ -162,6 +162,12 @@ def build_plan(state: State):
     if not (state.budget and state.brand):
         raise HTTPException(422, "Set a budget and at least one topic")
     return planner(state.model_dump())
+
+@app.post("/api/scenarios")
+def compare(state: State):
+    if not (state.budget and state.brand):
+        raise HTTPException(422, "Set a budget and at least one topic")
+    return _plan(state.model_dump(), scenarios)
 
 @app.post("/api/approve")
 def approve(state: State):

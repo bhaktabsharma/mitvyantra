@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api, Health, n, Plan, problem, save, State, terms, Version } from './api'
+import Scenarios from './Scenarios'
 
 const key = (s: State) => JSON.stringify([s.budget, s.brand, s.avoid, s.exclude])
 const EXAMPLES = ['We want college students to notice our new sunscreen.', 'Launch a haircare range with ₹10 lakh, avoid giveaway.']
@@ -80,6 +81,7 @@ export default function PlanScreen({ health, onPlan }: { health?: Health; onPlan
           </article>)}
           <button disabled={busy || stale || !plan.picks.length} onClick={approve}>Approve plan</button>
           <button className="quiet" disabled={stale} onClick={() => save(`mitvyantra-plan${health?.demo ? '-synthetic' : ''}.json`, plan)}>Download plan</button>
+          {built && <Scenarios key={key(built)} state={built} disabled={busy || stale} onUse={b => { setBudget(String(b)); build({ ...state, budget: b }) }} />}
           {plan.gave_up.length > 0 && <h3>Left out</h3>}
           {plan.gave_up.map(g => <p className="mute" key={g.creator}>{g.creator}: {n(g.typical_views)} typical views, {g.why}. <button className="quiet" disabled={busy} onClick={() => send(`why not ${g.creator}`)}>Why not?</button></p>)}
           {past.length > 0 && <h3>Earlier versions</h3>}

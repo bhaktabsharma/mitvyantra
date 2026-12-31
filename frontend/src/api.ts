@@ -42,3 +42,5 @@ export function save(name: string, data: unknown) {
   a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 1000)
 }
+export type Scenario = { label: string; budget: number; spent: number; posts: number; creators: string[]; typical_views: number; low_views: number }
+export type Scenarios = { budgets: Scenario[]; alternatives: Scenario[] }

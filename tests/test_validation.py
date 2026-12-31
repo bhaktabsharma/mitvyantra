@@ -3,7 +3,7 @@ import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 from app import copilot, server
-from ml.engine import make_plan, run
+from ml.engine import make_plan, run, scenarios
 from ml.ingest import process
 from ml.synthetic import build, fixture
 from ml.train import check_model
@@ -56,3 +56,11 @@ def test_demo_data_gives_the_screens_something_to_show(tmp_path):
                budget=1_000_000, brand=["sunscreen"])
     conflicts = plan["resolution"]["conflicts"]
     assert any(c["posts_without_flags"] > c["posts"] for c in conflicts) and len(set(plan["trends"]["sunscreen"]["history"])) > 1
+
+def test_scenarios_keep_within_each_budget(tmp_path):
+    build(tmp_path)
+    out = scenarios(pd.read_csv(tmp_path / "processed" / "posts.csv"), joblib.load(tmp_path / "model" / "intel.joblib"),
+                    budget=1_000_000, brand=["sunscreen"])
+    assert all(r["spent"] <= r["budget"] for r in out["budgets"] + out["alternatives"])
+    assert out["alternatives"][0]["spent"] == out["budgets"][2]["spent"]
+    assert TestClient(server.app).post("/api/scenarios", json={}).status_code == 422
