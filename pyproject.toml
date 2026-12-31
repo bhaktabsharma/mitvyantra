@@ -1,0 +1,11 @@
+[tool.ruff]
+line-length = 150
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B"]
+ignore = ["B905"]  # zip inputs are built with equal lengths
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

@@ -1,5 +1,6 @@
 """Real later views: our picks against the most-followed creators, same budget and prices."""
-import argparse, json
+import argparse
+import json
 from pathlib import Path
 import joblib
 import numpy as np

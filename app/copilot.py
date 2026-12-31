@@ -1,5 +1,9 @@
 """Turn the manager's words into plan settings. Figures never come from the language model."""
-import json, logging, os, re, time
+import json
+import logging
+import os
+import re
+import time
 from ml.agents import TOPICS
 
 UNITS = {"lakh": 1e5, "lakhs": 1e5, "lac": 1e5, "lacs": 1e5, "l": 1e5,

@@ -1,5 +1,9 @@
 """Validate posts, hide creator IDs, build leakage-safe targets, split by time."""
-import argparse, hashlib, hmac, json, os
+import argparse
+import hashlib
+import hmac
+import json
+import os
 from pathlib import Path
 import numpy as np
 import pandas as pd

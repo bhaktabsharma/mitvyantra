@@ -1,5 +1,7 @@
 """Ask a language model to guess test posts from the same facts the model gets."""
-import argparse, json, os
+import argparse
+import json
+import os
 from pathlib import Path
 import joblib
 import numpy as np

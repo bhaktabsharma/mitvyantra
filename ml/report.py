@@ -1,5 +1,6 @@
 """Build the competition PDF (5 pages at most) from real result files. Nothing is typed in."""
-import argparse, json
+import argparse
+import json
 from pathlib import Path
 from reportlab.lib import colors
 from reportlab.lib.styles import getSampleStyleSheet

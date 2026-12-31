@@ -1,5 +1,6 @@
 """Influencer Intel: fit on older posts, choose on validation, calibrate an 80% range, test later."""
-import argparse, json
+import argparse
+import json
 from pathlib import Path
 import joblib
 import numpy as np

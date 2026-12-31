@@ -1,5 +1,7 @@
 """Stream YouNiverse and keep the posts of a seeded random set of channels."""
-import argparse, gzip, json
+import argparse
+import gzip
+import json
 import pandas as pd
 
 KEEP = ["channel_id", "display_id", "upload_date", "crawl_date", "view_count",

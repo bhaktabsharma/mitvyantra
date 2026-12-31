@@ -1,5 +1,9 @@
 """API and web page. Run: uvicorn app.server:app"""
-import base64, json, os, secrets, time
+import base64
+import json
+import os
+import secrets
+import time
 from collections import deque
 from functools import lru_cache
 from pathlib import Path
@@ -40,7 +44,7 @@ def _plan(s):
     try:
         posts, model = load()
     except FileNotFoundError:
-        raise HTTPException(503, "No model yet. Run ingest and train first.")
+        raise HTTPException(503, "No model yet. Run ingest and train first.") from None
     brand = [b for b in s["brand"] if b in TOPICS]
     if not brand:
         raise HTTPException(422, "Unknown brand topic")
@@ -48,7 +52,7 @@ def _plan(s):
         plan = run(posts, model, s["budget"], brand, s["avoid"], exclude=s["exclude"])
         return {**plan, "synthetic": is_synthetic(DATA), "notice": f"{EVALUATION} {SCOPE}"}
     except ValueError as error:
-        raise HTTPException(422, str(error))
+        raise HTTPException(422, str(error)) from error
 
 @lru_cache(maxsize=64)
 def cached(key):

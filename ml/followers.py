@@ -1,5 +1,6 @@
 """Keep dated subscriber counts for the sampled creators. Use the same ANON_SALT as ingest."""
-import argparse, os
+import argparse
+import os
 import pandas as pd
 from ml.ingest import pseudonym
 

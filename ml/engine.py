@@ -1,5 +1,6 @@
 """Turn model ranges and agent findings into a plan. Creator prices are SIMULATED."""
-import argparse, json
+import argparse
+import json
 import joblib
 import numpy as np
 import pandas as pd
