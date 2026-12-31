@@ -1,0 +1,105 @@
+"""Turn model ranges and agent findings into a plan. Creator prices are SIMULATED."""
+import argparse, json
+import joblib
+import numpy as np
+import pandas as pd
+from scipy.optimize import Bounds, LinearConstraint, milp
+from ml.agents import TOPICS, audit, trend_scout
+from ml.train import features
+
+def next_posts(posts, model, as_of):
+    d = posts.assign(upload_date=pd.to_datetime(posts.upload_date))
+    hist = features(d[d.upload_date < as_of])
+    rows = []
+    for creator, h in hist.groupby("creator"):
+        last, recent = h.iloc[-1], h.tail(10)
+        gap = (as_of - last.upload_date).days
+        if gap > 90:  # inactive
+            continue
+        fmt = h.fmt.mode().iat[0]
+        rows.append({"creator": creator, "post": "next", "upload_date": as_of, "target": 0.0,
+                     "title": "" if fmt == "other" else fmt, "tags": "",
+                     "duration": recent.duration.median(), "days_since": gap,
+                     "usual_log_views": np.median(np.log1p(recent.view_count)),
+                     "n_history": last.n_history + 1})
+    if not rows:
+        raise ValueError("No active creators before this date")
+    f = features(pd.concat([hist, pd.DataFrame(rows)], ignore_index=True))
+    f = f[f.post == "next"].set_index("creator")
+    typical = hist.groupby("creator")[["title_len", "n_tags"]].median()
+    f["title_len"], f["n_tags"] = typical.title_len, typical.n_tags
+    x = f[model["features"]]
+    mid = model["point"].predict(x)
+    low = np.minimum(model["low"].predict(x) - model["margin"], mid)
+    high = np.maximum(model["high"].predict(x) + model["margin"], mid)
+    def views(t):
+        return np.expm1(f.usual_log_views + t).clip(lower=0).round()
+    return pd.DataFrame({"usual": views(0), "pred": views(mid),
+                         "low": views(low), "high": views(high)})
+
+def make_plan(c, budget, rate=0.5, floor=5000, max_posts=2):
+    price = np.maximum(floor, c.usual * rate).round(-2)
+    clean = c.status == "no unusual pattern"
+    eligible = (c.fit >= 0.1) & (c.avoid == 0)
+    # Policy: unclear creators count at the low estimate, get one post and limited money.
+    value = (np.where(clean, c.pred, c.low) * (0.5 + 0.5 * c.fit)
+             * (1 + c.growth.clip(-0.2, 0.2)))
+    limit = np.where(clean, 0.25, 0.15) * budget
+    most = np.minimum(np.floor(limit / price), np.where(clean, max_posts, 1))
+    most = np.where(eligible, most, 0)
+    spend = np.vstack([price, price * ~clean])
+    res = milp(-value.to_numpy(), integrality=np.ones(len(c)), bounds=Bounds(0, most),
+               constraints=LinearConstraint(spend, -np.inf, [budget, 0.3 * budget]),
+               options={"time_limit": 20})
+    if res.x is None:
+        raise RuntimeError(res.message)
+    count = pd.Series(np.round(res.x).astype(int), index=c.index)
+
+    why_not = {}
+    for i, name in enumerate(c.index):
+        if count[name]:
+            continue
+        r = c.loc[name]
+        why_not[name] = ("uses a term to avoid" if r.avoid else
+                         "too little on the brand's topics" if r.fit < 0.1 else
+                         "price is above the per-creator limit" if most[i] == 0 else
+                         "less value for the money than the picks")
+    picks = [{"creator": n, "posts": int(k), "cost": float(price[n] * k),
+              "usual_views": int(c.usual[n]), "typical_views_per_post": int(c.pred[n]),
+              "range_80": [int(c.low[n]), int(c.high[n])], "topic_fit": float(c.fit[n]),
+              "audit": c.status[n], "to_check": c.notes[n],
+              "wrong_if": f"a post gets under {int(c.low[n]):,} views"}
+             for n, k in count[count > 0].items()]
+    spent = sum(p["cost"] for p in picks)
+    gave_up = c.loc[list(why_not)].nlargest(3, "pred")
+    return {"budget": budget, "spent": spent, "unspent": budget - spent,
+            "prices": "SIMULATED",
+            "rough_total_views": sum(p["typical_views_per_post"] * p["posts"] for p in picks),
+            "picks": picks,
+            "gave_up": [{"creator": n, "typical_views": int(r.pred), "why": why_not[n]}
+                        for n, r in gave_up.iterrows()],
+            "why_not": why_not}
+
+def run(posts, model, budget=1_000_000, brand=("skincare", "sunscreen"), avoid=(), as_of=None):
+    if as_of is None:  # start of the test period, which the model has not seen
+        as_of = posts.loc[posts.split == "test", "upload_date"].min()
+    as_of = pd.Timestamp(as_of)
+    trends = trend_scout(posts, as_of)
+    c = next_posts(posts, model, as_of).join(audit(posts, as_of, brand, avoid), how="inner")
+    c["growth"] = [trends.get(t, {}).get("growth", 0.0) for t in c.topic]
+    return {"as_of": str(as_of.date()), **make_plan(c, budget), "trends": trends}
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("--posts", default="data/processed/posts.csv")
+    p.add_argument("--model", default="data/model/intel.joblib")
+    p.add_argument("--budget", type=float, default=1_000_000)
+    p.add_argument("--brand", nargs="+", choices=list(TOPICS), default=["skincare", "sunscreen"])
+    p.add_argument("--avoid", nargs="*", default=[])
+    p.add_argument("--as-of")
+    a = p.parse_args()
+    plan = run(pd.read_csv(a.posts), joblib.load(a.model), a.budget, a.brand, a.avoid, a.as_of)
+    print(json.dumps(plan, indent=2))
+
+if __name__ == "__main__":
+    main()
