@@ -37,12 +37,19 @@ def process(raw, salt, min_age_days=60, window=10, min_history=5):
     log_views = np.log1p(d.view_count.to_numpy(float))
     dates = d.upload_date.to_numpy()
     usual = np.full(len(d), np.nan)
+    recent, gap, seen = usual.copy(), usual.copy(), usual.copy()
+    views = d.view_count.to_numpy(float)
     for idx in d.groupby("creator").indices.values():
         earlier = np.searchsorted(dates[idx], dates[idx], side="left")
         for i, n in zip(idx, earlier):
             if n >= min_history:
-                usual[i] = np.median(log_views[idx[max(0, n - window):n]])
+                history = idx[max(0, n - window):n]
+                usual[i] = np.median(log_views[history])
+                recent[i] = views[history].mean()
+                gap[i] = (dates[i] - dates[idx[n - 1]]) / np.timedelta64(1, "D")
+                seen[i] = n
     d["usual_log_views"] = usual
+    d["recent_avg_views"], d["days_since"], d["n_history"] = recent, gap, seen
     d["target"] = log_views - usual  # above 0 = better than usual
     d = d.dropna(subset=["target"]).reset_index(drop=True)
     if d.empty:
