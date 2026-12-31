@@ -146,7 +146,7 @@ If you find **Mitvyantra AI** useful, consider buying me a coffee!
 
 ## Author
 
-**Bhakta Bahadur Sharma**
+**Bhakta Sharma**
 - GitHub: [@bhaktabsharma](https://github.com/bhaktabsharma)
 - Portfolio: [bhaktabsharma.github.io/Portfolio](https://bhaktabsharma.github.io/Portfolio/)
 - LinkedIn: [linkedin.com/in/bhaktabsharma](https://www.linkedin.com/in/bhaktabsharma/)
