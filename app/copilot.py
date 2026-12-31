@@ -1,16 +1,23 @@
 """Turn the manager's words into plan settings. Figures never come from the language model."""
-import json, logging, os, re
+import json, logging, os, re, time
 from ml.agents import TOPICS
 
 UNITS = {"lakh": 1e5, "lakhs": 1e5, "lac": 1e5, "lacs": 1e5, "l": 1e5,
          "crore": 1e7, "crores": 1e7, "cr": 1e7, "k": 1e3}
-MONEY = re.compile(r"(₹|\brs\.?|\binr)?\s*(\d[\d,]*(?:\.\d+)?)\s*(lakhs?|lacs?|crores?|cr|l|k)?\b", re.I)
+MONEY = re.compile(r"(₹|\brs\.?|\binr)?\s*(\d[\d,]*(?:\.\d+)?)\s*(lakhs?|lacs?|crores?|cr|l|k)?\b(?!\s*(?:followers|subscribers|subs|views))", re.I)
+AVOID = (r"\bavoid\s+(?:(?:creators?|anyone|people|who|that|which|posts?|about|any|the|"
+         r"promot(?:e|es|ing)|talk(?:s|ing)?)\s+)*(\w[\w-]*)")
 HELP = 'Try "Why not C003?", "Remove C002", "Avoid giveaway" or "Cut the budget to ₹6,00,000".'
 
 def money(text):
     for currency, number, unit in MONEY.findall(text):
-        if currency or unit:
-            return float(number.replace(",", "")) * UNITS.get(unit.lower(), 1)
+        unit = unit.lower()
+        if currency or (unit and (unit != "k" or "budget" in text.lower())):
+            return float(number.replace(",", "")) * UNITS.get(unit, 1)
+    if "budget" in text.lower():  # "cut the budget to 600000"
+        bare = re.search(r"\b(\d{1,2}(?:,\d{2})*,\d{3}|\d{5,})\b", text)
+        if bare:
+            return float(bare[1].replace(",", ""))
     return None
 
 def inr(x):
@@ -21,7 +28,7 @@ def inr(x):
 def parse(text):
     t = text.lower()
     ids = re.findall(r"\bc\d{3,}\b", t)
-    wanted = re.sub(r"\bavoid\s+\w[\w-]*", "", t)
+    wanted = re.sub(AVOID, "", t)
     topics = [n for n, p in TOPICS.items() if re.search(p, wanted)]
     if "sunscreen" in topics and "skincare" not in topics:
         topics.append("skincare")
@@ -31,13 +38,18 @@ def parse(text):
     elif ids and re.search(r"\b(remove|drop|exclude)\b", t):
         action = "remove"
     return {"action": action, "topics": topics, "creator": ids[0].upper() if ids else None,
-            "avoid": re.findall(r"\bavoid\s+(\w[\w-]*)", t)}
+            "avoid": re.findall(AVOID, t)}
+
+llm_calls = {}  # date -> count
 
 def understand(text):
     """Rules by default; a language model improves intent and topics when a key is set."""
     base = parse(text)
-    if not os.environ.get("ANTHROPIC_API_KEY"):
+    today = time.strftime("%Y-%m-%d")
+    cap = int(os.environ.get("LLM_DAILY_CAP", "200"))
+    if not os.environ.get("ANTHROPIC_API_KEY") or llm_calls.get(today, 0) >= cap:
         return base, "rules"
+    llm_calls[today] = llm_calls.get(today, 0) + 1
     try:
         import anthropic
         reply = anthropic.Anthropic(timeout=15).messages.create(
@@ -68,6 +80,11 @@ def respond(message, state, planner):
         return {"reply": reply, "state": new, "plan": plan, "understood_by": by}
 
     who = p["creator"]
+    if not who and previous and re.search(r"\bwhy\b", message, re.I):
+        left = "; ".join(f"{g['creator']} ({g['why']})" for g in previous["gave_up"][:2])
+        return answer("I picked the most value per rupee: predicted views adjusted for topic "
+                      f"fit, trend and audit. Left out: {left or 'no one'}. To ask about one "
+                      "creator, use its ID, for example Why not C003?", previous)
     if who and p["action"] in ("why", "remove"):
         if not previous:
             return answer("Tell me the goal and budget first.")
@@ -88,6 +105,9 @@ def respond(message, state, planner):
         new["brand"] = p["topics"] or old["brand"]
         new["avoid"] = sorted(set(old["avoid"]) | set(p["avoid"]))
 
+    if new["budget"] and not 0 < new["budget"] <= 1e9:
+        new["budget"] = old["budget"]
+        return answer("The budget must be above ₹0 and at most ₹100 crore.")
     if not new["budget"]:
         return answer("What is the total budget?")
     if not new["brand"]:
