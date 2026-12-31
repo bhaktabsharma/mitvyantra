@@ -19,4 +19,5 @@ jobs:
       - run: ruff check .
       - run: pip check
       - run: pytest -q
-      - run: pip-audit -r requirements.txt
+      # Pillow ImageMath crash, no fix listed; this app never opens images. Remove once patched.
+      - run: pip-audit -r requirements.txt --ignore-vuln CVE-2026-137940

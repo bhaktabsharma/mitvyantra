@@ -27,7 +27,7 @@ def features(posts):
     d["title_len"] = title.str.len()
     tags = d["tags"].fillna("") if "tags" in d else pd.Series("", index=d.index)
     d["n_tags"] = tags.map(lambda t: sum(bool(x.strip()) for x in str(t).split(",")))
-    d["month"], d["weekday"] = d.upload_date.dt.month, d.upload_date.dt.weekday
+    d["month"], d["weekday"] = d.upload_date.dt.month, d.upload_date.dt.day_of_week
 
     momentum, lift, count = (np.zeros(len(d)) for _ in range(3))
     y, dates, fmt = d.target.to_numpy(), d.upload_date.to_numpy(), d.fmt.to_numpy()
