@@ -39,3 +39,5 @@ The ablation in `evaluation.json` removes momentum and format lift; usual views 
 ## Backtest pool
 `two_later_posts` uses hindsight (only creators who kept posting). `all_known` does not: missing posts
 score zero. Report both. Windows overlap, and neither measures sponsorship return.
+
+Each agent reports status, inputs, findings, evidence, uncertainty, warnings, limitations and duration (`ml/panel.py`).

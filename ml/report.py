@@ -69,7 +69,8 @@ def build(data="data", out="report.pdf"):
            for rule, group in pt.items() for base, v in group.items()])
     head("4. Agents and allocation")
     text("Trend Scout forecasts each topic's share of posts and is used only when it beats a no-change "
-         "forecast in backtests. Campaign Auditor checks like rate against the group, frequent view "
+         "forecast in earlier backtest windows; its range is "
+         "measured on later ones. Campaign Auditor checks like rate against the group, frequent view "
          "spikes, topic fit and terms to avoid. Integer programming allocates the budget: a creator "
          "flagged for checking or lacking data counts at the low estimate, gets one post and at most "
          "15% of budget, and such creators share at most 30%. A language model, when configured, reads "

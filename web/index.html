@@ -48,6 +48,13 @@ function draw(){
   for(const g of plan.gave_up){const d=add(P,"div",`${g.creator}: ${n(g.typical_views)} typical views, ${g.why}. `,"mute");btn(d,"Why not?",()=>send("why not "+g.creator))}
   add(P,"h3","Topic trends");
   table(P,[["Topic","Share now","Forecast","Used in plan"],...Object.entries(plan.trends).map(([k,t])=>[k,n(t.now),n(t.forecast),t.beats_no_change?"yes":"no, did not beat 'no change'"])]);
+  add(P,"h3","Agent reasoning");
+  for(const a of plan.agents){const d=add(P,"details","","pick");add(d,"summary",`${a.agent}: ${a.status} (${a.seconds}s)`);
+    for(const k of ["inputs","findings","evidence","uncertainty","warnings","limitations"])if(a[k].length){add(d,"strong",k[0].toUpperCase()+k.slice(1));const u=add(d,"ul");a[k].forEach(x=>add(u,"li",x))}}
+  add(P,"h3","Where the agents disagree");add(P,"p",plan.resolution.stance);
+  add(P,"p",`Picks with no objection: ${plan.resolution.agreed.join(", ")||"none"}.`,"mute");
+  for(const x of plan.resolution.conflicts){const d=add(P,"div","","pick");add(d,"strong",x.creator);add(d,"div",x.for);
+    x.against.forEach(o=>add(d,"div",`${o.agent}: ${o.says}. ${o.rule}`,"warn"));add(d,"div",`Posts in plan: ${x.posts}. Without audit flags: ${x.posts_without_flags}.`,"mute")}
   if(past.some(v=>v.plan)){add(P,"h3","Earlier versions");
     past.forEach((v,i)=>{if(!v.plan)return;const d=add(P,"div",`Version ${i}: budget ₹${n(v.plan.budget)}, ${v.plan.picks.length} creators, about ${n(v.plan.rough_total_views)} views. `);
       btn(d,"Restore",()=>{past.push({state,plan});({state,plan}=v);draw()})})}

@@ -1,11 +1,13 @@
 """Turn model ranges and agent findings into a plan. Creator prices are SIMULATED."""
 import argparse
 import json
+import time
 import joblib
 import numpy as np
 import pandas as pd
 from scipy.optimize import Bounds, LinearConstraint, milp
 from ml.agents import TOPICS, audit, trend_scout
+from ml.panel import CLEAN, panel
 from ml.train import features
 
 def next_posts(posts, model, as_of):
@@ -102,9 +104,16 @@ def make_plan(c, budget, rate=0.5, floor=5000, max_posts=2):
 def aliases(posts):
     return {h: f"C{i:03d}" for i, h in enumerate(sorted(posts.creator.unique()), 1)}
 
-def candidates(posts, model, brand, avoid, as_of):
+def candidates(posts, model, brand, avoid, as_of, seconds=None):
+    ticks = [time.perf_counter()]
     trends = trend_scout(posts, as_of)
-    c = next_posts(posts, model, as_of).join(audit(posts, as_of, brand, avoid), how="inner")
+    ticks.append(time.perf_counter())
+    intel = next_posts(posts, model, as_of)
+    ticks.append(time.perf_counter())
+    c = intel.join(audit(posts, as_of, brand, avoid), how="inner")
+    ticks.append(time.perf_counter())
+    if seconds is not None:
+        seconds.extend(np.diff(ticks))
     c = c.rename(index=aliases(posts))
     c["growth"] = [trends.get(t, {}).get("growth", 0.0) for t in c.topic]
     return c, trends
@@ -114,11 +123,16 @@ def run(posts, model, budget=1_000_000, brand=("skincare", "sunscreen"), avoid=(
     if as_of is None:  # start of the test period, which the model has not seen
         as_of = posts.loc[posts.split == "test", "upload_date"].min()
     as_of = pd.Timestamp(as_of)
-    c, trends = candidates(posts, model, brand, avoid, as_of)
+    seconds = []
+    c, trends = candidates(posts, model, brand, avoid, as_of, seconds)
     c = c.drop(index=list(exclude), errors="ignore")
     if c.empty:
         raise ValueError("No creators left after exclusions")
-    return {"as_of": str(as_of.date()), **make_plan(c, budget), "trends": trends}
+    plan = make_plan(c, budget)
+    unflagged = make_plan(c.assign(status=CLEAN), budget)  # what-if, only to show the audit's effect
+    read = int((pd.to_datetime(posts.upload_date) < as_of).sum())
+    return {"as_of": str(as_of.date()), **plan, "trends": trends,
+            **panel(c, trends, plan, unflagged, avoid, read, seconds)}
 
 def main():
     p = argparse.ArgumentParser()

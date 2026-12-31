@@ -37,14 +37,20 @@ def trend_scout(posts, as_of, history=52, window=12, horizon=4):
         errors = np.array([(y[t:t + horizon].mean() - line(y[t - window:t]),
                             y[t:t + horizon].mean() - y[t - 4:t].mean())
                            for t in range(window, history - horizon + 1)])
-        useful = np.abs(errors[:, 0]).mean() < np.abs(errors[:, 1]).mean()
+        cut = len(errors) // 2
+        early, held = errors[:cut], errors[cut + horizon - 1:]  # choose early, measure later; the gap stops overlap
+        useful = np.abs(early[:, 0]).mean() < np.abs(early[:, 1]).mean()
+        column = 0 if useful else 1
         now = float(y[-4:].mean())
         next_share = line(y[-window:]) if useful else now
-        low, high = np.quantile(errors[:, 0 if useful else 1], [0.1, 0.9]) + next_share
+        half = np.quantile(np.abs(held[:, column]), 0.8, method="higher")
+        low, high = next_share - half, next_share + half
         result[topic] = {"now": now, "forecast": float(next_share),
                          "range": [float(max(0, low)), float(max(0, high))],
                          "growth": float(next_share / now - 1) if now else 0.0,
-                         "beats_no_change": bool(useful), "posts": int(hit.sum())}
+                         "beats_no_change": bool(useful), "held_out_windows": len(held),
+                         "held_out_mae": {"chosen": float(np.abs(held[:, column]).mean()),
+                                          "no_change": float(np.abs(held[:, 1]).mean())}, "posts": int(hit.sum())}
     return result
 
 def audit(posts, as_of, brand, avoid=()):
@@ -59,8 +65,8 @@ def audit(posts, as_of, brand, avoid=()):
     for name, pattern in TOPICS.items():
         d["is_" + name] = d.text.str.contains(pattern)
     recent = d.sort_values("upload_date").groupby("creator").tail(30).groupby("creator")
-    a = recent.agg(posts=("target", "size"), fit=("fit", "mean"), avoid=("avoid", "sum"),
-                   spikes=("spike", "mean"), like_rate=("like_rate", "median"))
+    a = recent.agg(posts=("target", "size"), fit=("fit", "mean"), spikes=("spike", "mean"), like_rate=("like_rate", "median"))
+    a["avoid"] = d.groupby("creator")["avoid"].sum()  # every past post, not only the last 30
     share = recent[["is_" + n for n in TOPICS]].mean()
     a["topic"] = share.idxmax(axis=1).str[3:].where(share.max(axis=1) > 0, "")
     spread = (a.like_rate - a.like_rate.median()).abs().median()
