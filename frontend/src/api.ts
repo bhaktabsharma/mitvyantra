@@ -1,6 +1,6 @@
 export type State = { budget: number | null; brand: string[]; avoid: string[]; exclude: string[] }
-export type Pick = { creator: string; posts: number; cost: number; typical_views_per_post: number; usual_views: number; range_80: [number, number]; audit: string; to_check: string }
-export type Plan = { budget: number; spent: number; unspent: number; rough_total_views: number; as_of: string; solver: string; picks: Pick[]; creators: Record<string, Info>; why_not: Record<string, string>; trends: Record<string, Trend>; agents: Agent[]; resolution: { agreed: string[]; stance: string; conflicts: Conflict[] } }
+export type Pick = { creator: string; posts: number; cost: number; typical_views_per_post: number; usual_views: number; range_80: [number, number]; audit: string; to_check: string; wrong_if: string }
+export type Plan = { budget: number; spent: number; unspent: number; rough_total_views: number; as_of: string; solver: string; gave_up: { creator: string; typical_views: number; why: string }[]; picks: Pick[]; creators: Record<string, Info>; why_not: Record<string, string>; trends: Record<string, Trend>; agents: Agent[]; resolution: { agreed: string[]; stance: string; conflicts: Conflict[] } }
 export type Health = { demo: boolean; model_ready: boolean; topics: string[]; notice: string }
 
 export async function api<T>(path: string, body?: unknown): Promise<T> {
@@ -34,3 +34,11 @@ export type Evaluation = { chosen: string; rows: Record<string, number>; test_ma
 export type Evidence = { demo: boolean; data: Record<string, unknown> | null; model: Evaluation | null; plan_test: unknown; language_model: unknown }
 export const pct = (x: number) => `${(100 * x).toFixed(1)}%`
 export const flagged = (c: Creator) => c.audit !== 'no unusual pattern' || c.uses_avoid || c.topic_fit < 0.1
+export type Version = { state: State; plan: Plan }
+export function save(name: string, data: unknown) {
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }))
+  a.download = name
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+}

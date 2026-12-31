@@ -44,3 +44,7 @@ def test_health_reports_missing_model(monkeypatch, tmp_path):
     monkeypatch.setattr(server, "DATA", tmp_path)
     server.load.cache_clear()
     assert TestClient(server.app).get("/api/health").json()["model_ready"] is False
+
+def test_main_and_classic_pages_load():
+    web = TestClient(server.app)
+    assert web.get("/").status_code == web.get("/classic").status_code == 200

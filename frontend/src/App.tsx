@@ -25,7 +25,7 @@ export default function App() {
   return <>
     <header><strong>Mitvyantra AI</strong><nav>
       {Object.entries(VIEWS).map(([id, label]) => <a key={id} href={`#${id}`} aria-current={view === id ? 'page' : undefined}>{label}</a>)}
-      <a href="/">Classic view</a></nav></header>
+      <a href="/classic">Classic view</a></nav></header>
     {error && <p className="warn">{error}</p>}
     {health?.demo && <p className="warn">Synthetic demo data. These are not real creators or results.</p>}
     {health && !health.model_ready && <p className="warn">No usable model. Run ingest and train first.</p>}

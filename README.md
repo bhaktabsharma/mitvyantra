@@ -88,9 +88,9 @@ $env:DATA_DIR="data_demo"; uvicorn app.server:app
 
 Open `http://127.0.0.1:8000` in your browser. Demo screens and PDFs are labelled synthetic and are not evidence.
 
-### React UI (`/app`, Node 22)
+### React UI (`/`, `/app`, Node 22)
 
-The React UI (with **Plan**, **Creators**, **Trends & Audit**, **Agents**, and **Evidence** views) is served at `/app` (`http://127.0.0.1:8000/app`). To build it locally (Docker builds it automatically):
+When built, the React UI (with **Plan**, **Creators**, **Trends & Audit**, **Agents**, and **Evidence** views) is served at `/` and `/app` (`http://127.0.0.1:8000/`), while the classic single-file UI remains available at `/classic`. To build it locally (Docker builds it automatically):
 
 ```bash
 cd frontend && npm ci && npm run build

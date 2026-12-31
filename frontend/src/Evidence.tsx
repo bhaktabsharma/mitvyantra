@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { api, Evidence, n, pct } from './api'
+import { api, Evidence, n, pct, save } from './api'
 
 export default function EvidenceScreen() {
   const [e, setEvidence] = useState<Evidence>()
@@ -7,13 +7,7 @@ export default function EvidenceScreen() {
   useEffect(() => { api<Evidence>('/api/evidence').then(setEvidence).catch(x => setError(x.message)) }, [])
   if (!e) return <p role="status">{error || 'Loading evidence…'}</p>
 
-  const download = () => {
-    const a = document.createElement('a')
-    a.href = URL.createObjectURL(new Blob([JSON.stringify(e, null, 2)], { type: 'application/json' }))
-    a.download = `mitvyantra-evidence${e.demo ? '-synthetic' : ''}.json`
-    a.click()
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000)
-  }
+  const download = () => save(`mitvyantra-evidence${e.demo ? '-synthetic' : ''}.json`, e)
   const m = e.model
   return <>
     <h1>Evidence</h1>

@@ -137,6 +137,11 @@ def evidence():
 
 @app.get("/")
 def page():
+    built = ROOT / "frontend" / "dist" / "index.html"  # the React UI, if it was built
+    return FileResponse(built if built.is_file() else ROOT / "web" / "index.html")
+
+@app.get("/classic")
+def classic():
     return FileResponse(ROOT / "web" / "index.html")
 
 @app.get("/api/health")
