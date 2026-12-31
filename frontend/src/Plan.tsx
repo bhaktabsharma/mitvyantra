@@ -1,12 +1,10 @@
 import { useEffect, useState } from 'react'
-import { api, Health, Plan, problem, State, terms } from './api'
+import { api, Health, n, Plan, problem, State, terms } from './api'
 
-const n = (x: number) => Math.round(x).toLocaleString('en-IN')
 const key = (s: State) => JSON.stringify([s.budget, s.brand, s.avoid, s.exclude])
 const EXAMPLES = ['We want college students to notice our new sunscreen.', 'Launch a haircare range with ₹10 lakh, avoid giveaway.']
 
-export default function PlanScreen() {
-  const [health, setHealth] = useState<Health>()
+export default function PlanScreen({ health, onPlan }: { health?: Health; onPlan: (p: Plan) => void }) {
   const [goal, setGoal] = useState('')
   const [topics, setTopics] = useState<string[]>([])
   const [budget, setBudget] = useState('')
@@ -17,7 +15,7 @@ export default function PlanScreen() {
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
 
-  useEffect(() => { api<Health>('/api/health').then(setHealth).catch(e => setMessage(e.message)) }, [])
+  useEffect(() => { if (plan) onPlan(plan) }, [plan, onPlan])
   const state: State = { budget: Number(budget) || null, brand: topics, avoid: terms(avoid), exclude }
 
   async function run(work: () => Promise<void>) {
@@ -39,9 +37,6 @@ export default function PlanScreen() {
   const remove = (id: string) => { const next = [...exclude, id]; setExclude(next); build({ ...state, exclude: next }) }
 
   return <>
-    <header><strong>Mitvyantra AI</strong><a href="/">Classic view: chat, agents and evidence</a></header>
-    {health?.demo && <p className="warn">Synthetic demo data. These are not real creators or results.</p>}
-    {health && !health.model_ready && <p className="warn">No usable model. Run ingest and train first.</p>}
     <main>
       <section className="glass">
         <h1>Plan a campaign</h1>

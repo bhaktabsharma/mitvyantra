@@ -1,5 +1,5 @@
 import { expect, test, vi } from 'vitest'
-import { api, problem, terms } from './api'
+import { api, Creator, problem, rank, terms } from './api'
 
 test('avoid terms are trimmed, lowercased and unique', () => expect(terms(' Bet, bet ,,alcohol')).toEqual(['bet', 'alcohol']))
 test('form problems are reported', () => {
@@ -11,4 +11,10 @@ test('form problems are reported', () => {
 test('a non-JSON server error is readable', async () => {
   vi.stubGlobal('fetch', async () => new Response('Internal Server Error', { status: 500 }))
   await expect(api('/x')).rejects.toThrow('500')
+})
+test('creators are searched and ranked without changing the list', () => {
+  const list = [{ creator: 'A', predicted_views: 1 }, { creator: 'B', predicted_views: 2 }] as Creator[]
+  expect(rank(list, 'predicted_views', '').map(c => c.creator)).toEqual(['B', 'A'])
+  expect(rank(list, 'predicted_views', ' a ')).toHaveLength(1)
+  expect(list[0].creator).toBe('A')
 })

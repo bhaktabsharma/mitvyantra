@@ -30,7 +30,8 @@ def test_goal_to_approved_plan(tmp_path, monkeypatch):
     assert "budget" in say("sunscreen launch")["reply"]
     first = say("₹10 lakh")["plan"]
     assert first["picks"] and first["spent"] <= 1_000_000
-    assert web.post("/api/plan", json=state).json()["spent"] <= 1_000_000
+    built = web.post("/api/plan", json=state).json()
+    assert built["spent"] <= 1_000_000 and len(built["creators"]) >= len(built["picks"])
     assert web.post("/api/plan", json={}).status_code == 422
     assert "most value per rupee" in say("Why this plan?")["reply"]
     who = first["picks"][0]["creator"]

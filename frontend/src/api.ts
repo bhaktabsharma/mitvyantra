@@ -1,6 +1,6 @@
 export type State = { budget: number | null; brand: string[]; avoid: string[]; exclude: string[] }
 export type Pick = { creator: string; posts: number; cost: number; typical_views_per_post: number; usual_views: number; range_80: [number, number]; audit: string; to_check: string }
-export type Plan = { budget: number; spent: number; unspent: number; rough_total_views: number; as_of: string; solver: string; picks: Pick[] }
+export type Plan = { budget: number; spent: number; unspent: number; rough_total_views: number; as_of: string; solver: string; picks: Pick[]; creators: Record<string, Info>; why_not: Record<string, string>; agents: Agent[]; resolution: { agreed: string[]; stance: string; conflicts: Conflict[] } }
 export type Health = { demo: boolean; model_ready: boolean; topics: string[]; notice: string }
 
 export async function api<T>(path: string, body?: unknown): Promise<T> {
@@ -18,3 +18,14 @@ export function problem(s: State) {
   if (s.avoid.length > 20 || s.avoid.some(t => t.length > 40)) return 'Use at most 20 avoid terms of 40 characters each.'
   return ''
 }
+
+export const n = (x: number) => Math.round(x).toLocaleString('en-IN')
+export type Info = { usual_views: number; typical_views: number; range_80: [number, number]; topic_fit: number; audit: string; to_check: string }
+export type Creator = Info & { creator: string; predicted_views: number; posts: number; why_not: string }
+export const roster = (p: Plan): Creator[] => Object.entries(p.creators).map(([creator, c]) => ({
+  ...c, creator, predicted_views: c.typical_views, posts: p.picks.find(x => x.creator === creator)?.posts ?? 0, why_not: p.why_not[creator] ?? '' }))
+export type Agent = { agent: string; status: string; seconds: number; inputs: string[]; findings: string[]; evidence: string[]; uncertainty: string[]; warnings: string[]; limitations: string[] }
+export type Conflict = { creator: string; for: string; against: { agent: string; says: string; rule: string }[]; posts: number; posts_without_flags: number }
+export type SortKey = 'predicted_views' | 'usual_views' | 'topic_fit'
+export const rank = (list: Creator[], by: SortKey, query: string) =>
+  list.filter(c => c.creator.toLowerCase().includes(query.trim().toLowerCase())).sort((a, b) => b[by] - a[by])
