@@ -14,6 +14,7 @@ import joblib
 import pandas as pd
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from app.copilot import respond
 from ml.agents import TOPICS
@@ -145,11 +146,17 @@ def health():
         ready = True
     except (FileNotFoundError, ValueError):
         ready = False
-    return {"ok": True, "model_ready": ready, "demo": is_synthetic(DATA), "notice": f"{EVALUATION} {SCOPE}"}
+    return {"ok": True, "model_ready": ready, "topics": list(TOPICS), "demo": is_synthetic(DATA), "notice": f"{EVALUATION} {SCOPE}"}
 
 @app.post("/api/chat")
 def chat(body: Message):
     return respond(body.message, body.state.model_dump(), planner)
+
+@app.post("/api/plan")
+def build_plan(state: State):
+    if not (state.budget and state.brand):
+        raise HTTPException(422, "Set a budget and at least one topic")
+    return planner(state.model_dump())
 
 @app.post("/api/approve")
 def approve(state: State):
@@ -166,3 +173,6 @@ def approve(state: State):
         name = f"plan-{time.time_ns()}.json"
         (folder / name).write_text(json.dumps(plan, indent=2))
     return {"saved": name is not None, "file": name, "plan": plan}
+
+if (ROOT / "frontend" / "dist").is_dir():  # React UI, built by npm run build
+    app.mount("/app", StaticFiles(directory=ROOT / "frontend" / "dist", html=True), name="ui")
