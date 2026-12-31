@@ -14,7 +14,7 @@ def test_goal_to_approved_plan(tmp_path, monkeypatch):
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     build(tmp_path)
     monkeypatch.setattr(server, "DATA", tmp_path)
-    server.load.cache_clear()
+    server.load.cache_clear(); server.cached.cache_clear()
     web = TestClient(server.app)
     state = {}
     def say(text):
@@ -30,4 +30,4 @@ def test_goal_to_approved_plan(tmp_path, monkeypatch):
     assert who not in {p["creator"] for p in say(f"remove {who}")["plan"]["picks"]}
     assert say("Cut the budget to ₹6,00,000")["plan"]["spent"] <= 600_000
     assert web.post("/api/approve", json=state).json()["file"].endswith(".json")
-    server.load.cache_clear()
+    server.load.cache_clear(); server.cached.cache_clear()

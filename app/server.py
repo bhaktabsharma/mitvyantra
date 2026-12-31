@@ -1,11 +1,12 @@
 """API and web page. Run: uvicorn app.server:app"""
 import json, os, time
+from collections import deque
 from functools import lru_cache
 from pathlib import Path
 import joblib
 import pandas as pd
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 from app.copilot import respond
 from ml.agents import TOPICS
@@ -30,7 +31,7 @@ def load():  # load only model files you trained yourself
     return (pd.read_csv(DATA / "processed" / "posts.csv"),
             joblib.load(DATA / "model" / "intel.joblib"))
 
-def planner(s):
+def _plan(s):
     try:
         posts, model = load()
     except FileNotFoundError:
@@ -42,6 +43,38 @@ def planner(s):
         return run(posts, model, s["budget"], brand, s["avoid"], exclude=s["exclude"])
     except ValueError as error:
         raise HTTPException(422, str(error))
+
+@lru_cache(maxsize=64)
+def cached(key):
+    return _plan(json.loads(key))
+
+def planner(s):
+    return cached(json.dumps(s, sort_keys=True))
+
+hits = deque()
+
+@app.middleware("http")
+async def limit(request, call_next):  # one shared limit, to protect a paid API key
+    if request.method == "POST":
+        now = time.monotonic()
+        while hits and now - hits[0] > 60:
+            hits.popleft()
+        if len(hits) >= 60:
+            return JSONResponse({"detail": "Too many requests. Wait a minute."}, 429)
+        hits.append(now)
+    return await call_next(request)
+
+@app.get("/api/evidence")
+def evidence():
+    def read(*parts):
+        f = DATA.joinpath(*parts)
+        return json.loads(f.read_text()) if f.exists() else None
+    llm = read("model", "llm_baseline.json")
+    if llm:
+        llm.pop("guesses", None)
+    return {"demo": (DATA / "DEMO").exists(), "data": read("processed", "quality.json"),
+            "model": read("model", "evaluation.json"),
+            "plan_test": read("model", "plan_test.json"), "language_model": llm}
 
 @app.get("/")
 def page():

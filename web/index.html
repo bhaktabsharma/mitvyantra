@@ -2,52 +2,74 @@
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Mitvyantra AI</title>
 <link href="https://fonts.googleapis.com/css2?family=Anek+Latin:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:dark;--bg:#09090F;--card:#171827;--ink:#F5F3FF;--mute:#A1A1B5;--a:#8B5CF6;--b:#22D3EE;--warn:#FBBF24}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Anek Latin",system-ui,sans-serif}
-main{max-width:880px;margin:auto;padding:24px 16px}h1{font-size:2rem;margin:0 0 12px}
-textarea{box-sizing:border-box;width:100%;background:var(--card);color:var(--ink);border:1px solid #33344d;border-radius:8px;padding:12px;font:inherit}
-button{background:var(--a);color:#09090F;border:0;border-radius:6px;padding:8px 18px;font:600 1rem inherit;font-family:inherit;cursor:pointer}
-button:disabled{opacity:.4}:focus-visible{outline:2px solid var(--b);outline-offset:2px}
-#bar{display:flex;gap:2px;height:28px;background:var(--card);margin:12px 0}#bar i{background:var(--a)}#bar i:nth-child(even){background:var(--b)}
-.pick{border-top:1px solid #33344d;padding:10px 0}.mute{color:var(--mute)}.warn{color:var(--warn)}
-</style></head><body><main>
-<h1>Where should the money go?</h1>
-<p id="demo" class="warn" hidden>Synthetic demo data. These are not real creators or results.</p>
-<textarea id="msg" rows="3" maxlength="500" aria-label="Your goal or question">We are launching a sunscreen for college students and we have ₹10 lakh.</textarea>
-<p><button id="send">Send</button> <button id="undo" disabled>Undo</button> <button id="ok" disabled>Approve plan</button></p>
-<p id="reply" role="status"></p><div id="bar" aria-hidden="true"></div><div id="plan"></div>
-</main><script>
-const $=id=>document.getElementById(id), n=x=>x.toLocaleString("en-IN");
+:root{color-scheme:dark;--bg:#09090F;--card:#171827;--line:#33344d;--ink:#F5F3FF;--mute:#A1A1B5;--a:#8B5CF6;--b:#22D3EE;--warn:#FBBF24}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Anek Latin",system-ui,sans-serif}
+header,main{max-width:960px;margin:auto;padding:16px}header{display:flex;gap:12px;align-items:center;flex-wrap:wrap}header b{font-size:1.4rem;margin-right:auto}
+h1{font-size:clamp(1.8rem,5vw,3rem);line-height:1.1;margin:8px 0 16px}
+textarea{width:100%;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:14px;font:inherit}
+button{background:var(--a);color:#09090F;border:0;border-radius:6px;padding:7px 16px;font:inherit;font-weight:600;cursor:pointer;margin:0 6px 6px 0}
+button.q{background:none;color:var(--ink);border:1px solid var(--line)}button:disabled{opacity:.4;cursor:default}:focus-visible{outline:2px solid var(--b);outline-offset:2px}
+#bar{display:flex;gap:2px;height:32px;background:var(--card);border-radius:6px;overflow:hidden;margin:12px 0}#bar i{background:var(--a)}#bar i:nth-child(even){background:var(--b)}
+.pick{border-top:1px solid var(--line);padding:14px 0}.mute{color:var(--mute)}.warn{color:var(--warn)}
+.range{position:relative;height:10px;background:var(--card);margin:8px 0}.range i{position:absolute;top:0;height:10px;background:var(--a);opacity:.55}.range i.m{width:3px;opacity:1;background:var(--b)}.range i.u{width:3px;opacity:1;background:var(--ink)}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid var(--line);padding:6px 10px;text-align:left}
+</style></head><body>
+<header><b>Mitvyantra AI</b><button class="q" id="t1">Plan</button><button class="q" id="t2">Evidence</button></header>
+<main><p id="demo" class="warn" hidden>Synthetic demo data. These are not real creators or results.</p>
+<section id="s1"><h1>Say the goal. See where the money should go.</h1>
+<textarea id="msg" rows="3" maxlength="500" aria-label="Your goal or question">We want college students to notice our new sunscreen.</textarea>
+<p><button id="send">Send</button><button class="q" id="undo">Undo</button><button class="q" id="ok">Approve plan</button><button class="q" id="dl">Download plan</button></p>
+<p id="reply" role="status"></p><div id="bar" aria-hidden="true"></div><div id="plan"></div></section>
+<section id="s2" hidden></section></main>
+<script>
+const $=id=>document.getElementById(id), n=x=>Number(x).toLocaleString("en-IN",{maximumFractionDigits:3});
 let state={budget:null,brand:[],avoid:[],exclude:[]}, plan=null, past=[];
-function add(parent,tag,text,cls){const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;parent.append(e);return e}
+function add(parent,tag,text="",cls){const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;parent.append(e);return e}
+function table(parent,rows){const t=add(add(parent,"div","","scroll"),"table");rows.forEach((r,i)=>{const tr=add(t,"tr");r.forEach(c=>add(tr,i?"td":"th",c))})}
+function btn(parent,label,fn){const b=add(parent,"button",label,"q");b.onclick=fn}
 function draw(){
-  $("bar").replaceChildren();$("plan").replaceChildren();
-  $("undo").disabled=!past.length;$("ok").disabled=!plan||!plan.picks.length;
+  const P=$("plan");$("bar").replaceChildren();P.replaceChildren();
+  $("undo").disabled=!past.length;$("ok").disabled=$("dl").disabled=!plan||!plan.picks.length;
   if(!plan)return;
-  add($("plan"),"p",`Plan as of ${plan.as_of}. Spent ₹${n(plan.spent)}, unspent ₹${n(plan.unspent)}. Prices are simulated.`,"mute");
+  add(P,"p",`Spent ₹${n(plan.spent)} of ₹${n(plan.budget)}. ${plan.picks.length} creators, about ${n(plan.rough_total_views)} views (a rough total, not a guarantee). Planned as of ${plan.as_of}; prices are simulated.`);
+  const max=Math.max(1,...plan.picks.map(p=>Math.max(p.range_80[1],p.usual_views))), pct=v=>100*v/max+"%";
+  if(plan.picks.length)add(P,"p","Purple: 80% range per post. Cyan mark: typical. White mark: the creator's usual.","mute");
   for(const p of plan.picks){
-    add($("bar"),"i","").style.width=100*p.cost/plan.budget+"%";
-    const d=add($("plan"),"div","","pick");
-    add(d,"strong",`${p.creator}: ${p.posts} post(s), ₹${n(p.cost)}`);
-    add(d,"div",`Typical views per post ${n(p.typical_views_per_post)}, 80% range ${n(p.range_80[0])} to ${n(p.range_80[1])}; usual ${n(p.usual_views)}.`);
+    add($("bar"),"i").style.width=100*p.cost/plan.budget+"%";
+    const d=add(P,"div","","pick");add(d,"strong",`${p.creator}: ${p.posts} post(s), ₹${n(p.cost)}`);
+    const r=add(d,"div","","range"), band=add(r,"i");band.style.left=pct(p.range_80[0]);band.style.width=pct(p.range_80[1]-p.range_80[0]);
+    add(r,"i","","m").style.left=pct(p.typical_views_per_post);add(r,"i","","u").style.left=pct(p.usual_views);
+    add(d,"div",`Typical ${n(p.typical_views_per_post)} views (${n(p.range_80[0])} to ${n(p.range_80[1])}); usual ${n(p.usual_views)}. Topic fit ${Math.round(100*p.topic_fit)}%.`);
     add(d,"div",`Audit: ${p.audit}${p.to_check?" ("+p.to_check+")":""}. Wrong if ${p.wrong_if}.`,p.audit=="check"?"warn":"mute");
+    btn(d,"Why this creator?",()=>send("why "+p.creator));btn(d,"Remove",()=>send("remove "+p.creator));
   }
-  if(plan.gave_up.length)add($("plan"),"h3","Given up");
-  for(const g of plan.gave_up)add($("plan"),"div",`${g.creator}: ${n(g.typical_views)} typical views, ${g.why}.`,"mute");
+  if(plan.gave_up.length)add(P,"h3","Given up");
+  for(const g of plan.gave_up){const d=add(P,"div",`${g.creator}: ${n(g.typical_views)} typical views, ${g.why}. `,"mute");btn(d,"Why not?",()=>send("why not "+g.creator))}
+  add(P,"h3","Topic trends");
+  table(P,[["Topic","Share now","Forecast","Used in plan"],...Object.entries(plan.trends).map(([k,t])=>[k,n(t.now),n(t.forecast),t.beats_no_change?"yes":"no, did not beat 'no change'"])]);
+  if(past.some(v=>v.plan)){add(P,"h3","Earlier versions");
+    past.forEach((v,i)=>{if(!v.plan)return;const d=add(P,"div",`Version ${i}: budget ₹${n(v.plan.budget)}, ${v.plan.picks.length} creators, about ${n(v.plan.rough_total_views)} views. `);
+      btn(d,"Restore",()=>{past.push({state,plan});({state,plan}=v);draw()})})}
 }
-async function post(url,body){
-  const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+async function call(url,body){
+  const r=await fetch(url,body&&{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
   const j=await r.json();if(!r.ok)throw Error(typeof j.detail=="string"?j.detail:"Check your input");return j}
-async function act(fn){
-  $("send").disabled=true;$("reply").textContent="Working…";
-  try{await fn()}catch(e){$("reply").textContent=e.message}
-  $("send").disabled=false;draw()}
-$("send").onclick=()=>act(async()=>{
-  const j=await post("/api/chat",{message:$("msg").value,state});
+async function act(fn){$("send").disabled=true;$("reply").textContent="Working…";try{await fn()}catch(e){$("reply").textContent=e.message}$("send").disabled=false;draw()}
+function send(message){if($("send").disabled||!message.trim())return;act(async()=>{
+  const j=await call("/api/chat",{message,state});
   if(j.plan&&JSON.stringify(j.state)!=JSON.stringify(state))past.push({state,plan});
-  state=j.state;if(j.plan)plan=j.plan;$("msg").value="";
-  $("reply").textContent=`${j.reply} (Understood by ${j.understood_by}.)`});
+  state=j.state;if(j.plan)plan=j.plan;$("msg").value="";$("reply").textContent=`${j.reply} (Understood by ${j.understood_by}.)`})}
+$("send").onclick=()=>send($("msg").value);
 $("undo").onclick=()=>{({state,plan}=past.pop());$("reply").textContent="Restored the previous plan.";draw()};
-$("ok").onclick=()=>act(async()=>{const j=await post("/api/approve",state);$("reply").textContent="Approved and saved as "+j.file});
-fetch("/api/health").then(r=>r.json()).then(j=>$("demo").hidden=!j.demo);
+$("ok").onclick=()=>act(async()=>{const j=await call("/api/approve",state);$("reply").textContent="Approved and saved as "+j.file});
+$("dl").onclick=()=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(plan,null,2)],{type:"application/json"}));a.download="plan.json";a.click();URL.revokeObjectURL(a.href)};
+function show(parent,value){
+  if(value===null){add(parent,"p","Not run yet.","mute");return}
+  table(parent,[["Measure","Value"],...Object.entries(value).filter(([,v])=>typeof v!="object").map(([k,v])=>[k,typeof v=="number"?n(v):v])]);
+  for(const [k,v] of Object.entries(value))if(v&&typeof v=="object"){add(parent,"h4",k);show(parent,v)}}
+function tab(two){$("s1").hidden=two;$("s2").hidden=!two}
+$("t1").onclick=()=>tab(false);
+$("t2").onclick=async()=>{tab(true);const S=$("s2");S.replaceChildren();
+  try{const j=await call("/api/evidence");for(const [k,title] of [["data","Data quality"],["model","Model on later posts"],["language_model","Language-model baseline"],["plan_test","Plan against most-followed creators"]]){add(S,"h2",title);show(S,j[k])}}catch(e){add(S,"p",e.message)}};
+draw();call("/api/health").then(j=>$("demo").hidden=!j.demo);
 </script></body></html>

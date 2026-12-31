@@ -1,0 +1,6 @@
+data/raw
+data_demo
+.env
+.venv
+**/__pycache__
+data/model/intel.joblib
