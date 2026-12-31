@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 from app.copilot import respond
 from ml.agents import TOPICS
 from ml.engine import run
+from ml.synthetic import is_synthetic
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = Path(os.environ.get("DATA_DIR", ROOT / "data"))
@@ -40,7 +41,8 @@ def _plan(s):
     if not brand:
         raise HTTPException(422, "Unknown brand topic")
     try:
-        return run(posts, model, s["budget"], brand, s["avoid"], exclude=s["exclude"])
+        plan = run(posts, model, s["budget"], brand, s["avoid"], exclude=s["exclude"])
+        return {**plan, "synthetic": is_synthetic(DATA)}
     except ValueError as error:
         raise HTTPException(422, str(error))
 
@@ -72,7 +74,7 @@ def evidence():
     llm = read("model", "llm_baseline.json")
     if llm:
         llm.pop("guesses", None)
-    return {"demo": (DATA / "DEMO").exists(), "data": read("processed", "quality.json"),
+    return {"demo": is_synthetic(DATA), "data": read("processed", "quality.json"),
             "model": read("model", "evaluation.json"),
             "plan_test": read("model", "plan_test.json"), "language_model": llm}
 
@@ -82,7 +84,7 @@ def page():
 
 @app.get("/api/health")
 def health():
-    return {"ok": True, "demo": (DATA / "DEMO").exists()}
+    return {"ok": True, "demo": is_synthetic(DATA)}
 
 @app.post("/api/chat")
 def chat(body: Message):

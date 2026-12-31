@@ -4,7 +4,7 @@ import joblib
 import numpy as np
 import pandas as pd
 import pytest
-from app.demo import build
+from ml.synthetic import build
 from ml.llm_baseline import evaluate
 from ml.plantest import plan_test
 

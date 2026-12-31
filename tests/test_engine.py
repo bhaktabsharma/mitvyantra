@@ -6,7 +6,7 @@ from ml.agents import audit
 from ml.engine import make_plan, run
 from ml.ingest import process
 from ml.train import train
-from tests.test_train import fixture
+from ml.synthetic import fixture
 
 def candidates():
     pred = [30000, 28000, 26000, 24000, 22000, 90000]

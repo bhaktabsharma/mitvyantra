@@ -1,21 +1,8 @@
 """Synthetic fixtures for testing code only. Never report these numbers."""
-import numpy as np
 import pandas as pd
 from ml.ingest import process
+from ml.synthetic import fixture
 from ml.train import FEATURES, features, train
-
-def fixture(n=200):
-    rng = np.random.default_rng(0)
-    days = pd.date_range("2017-01-01", periods=n, freq="4D").astype(str)
-    rows = []
-    for c in "ABCDE":
-        for i, day in enumerate(days):
-            title = str(rng.choice(["how to x", "review y", "vlog"]))
-            views = int(1000 * np.exp(rng.normal(0, .5) + .8 * ("how to" in title)))
-            rows.append({"channel_id": c, "display_id": f"{c}{i}", "upload_date": day,
-                         "crawl_date": "2019-11-01", "view_count": views, "duration": 60,
-                         "title": title, "tags": "a,b"})
-    return pd.DataFrame(rows)
 
 def table(raw):
     return features(process(raw, "s")[0]).set_index("post")

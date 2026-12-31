@@ -1,6 +1,6 @@
 from fastapi.testclient import TestClient
 from app import server
-from app.demo import build as demo
+from ml.synthetic import build as demo
 from ml.report import build
 
 def test_report_and_evidence(tmp_path, monkeypatch):

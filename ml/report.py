@@ -4,6 +4,7 @@ from pathlib import Path
 from reportlab.lib import colors
 from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Table
+from ml.synthetic import is_synthetic
 
 def build(data="data", out="report.pdf"):
     data, st = Path(data), getSampleStyleSheet()
@@ -27,8 +28,9 @@ def build(data="data", out="report.pdf"):
     q, m = read("processed", "quality.json"), read("model", "evaluation.json")
     pt, llm = read("model", "plan_test.json"), read("model", "llm_baseline.json")
     story.append(Paragraph("Mitvyantra AI: Spend It Right", st["Title"]))
-    if (data / "DEMO").exists():
-        text("<b>SYNTHETIC DEMO DATA. Do not submit this file.</b>")
+    fake = is_synthetic(data)
+    if fake:
+        text("<b>SYNTHETIC DEMO DATA. Not evidence. Do not submit this file.</b>")
     head("1. Data")
     text("YouNiverse (Ribeiro and West, ICWSM 2021), CC BY 4.0, zenodo.org/records/4650046. "
          "A seeded sample of Howto and Style channels, posts from 2017. Posts under 60 days old "
@@ -72,7 +74,11 @@ def build(data="data", out="report.pdf"):
     text("Reproduce: ml.sample_youniverse, ml/ingest.py, ml/train.py, ml.followers, ml.plantest, "
          "ml.llm_baseline, ml.report (see README).")
     doc = SimpleDocTemplate(str(out))
-    doc.build(story)
+    def stamp(canvas, _):
+        if fake:
+            canvas.setFont("Helvetica-Bold", 10)
+            canvas.drawString(72, 24, "SYNTHETIC DEMO DATA - NOT EVIDENCE")
+    doc.build(story, onFirstPage=stamp, onLaterPages=stamp)
     return doc.page
 
 if __name__ == "__main__":

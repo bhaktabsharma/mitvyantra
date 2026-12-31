@@ -1,7 +1,7 @@
 from fastapi.testclient import TestClient
 from app import server
 from app.copilot import inr, money, parse, respond
-from app.demo import build
+from ml.synthetic import build
 
 def test_money_and_words():
     assert money("we have ₹10 lakh") == 1_000_000
