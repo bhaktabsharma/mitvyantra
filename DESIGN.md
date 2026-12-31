@@ -19,3 +19,23 @@ flowchart LR
 - Security: input limits, one shared rate limit, no secrets in code. There is no login, and
   approved plans are lost on hosts without persistent disks.
 - One HTML page replaces the planned React app; PostgreSQL is not needed for this scope.
+
+## Prediction origin and temporal audit
+Origin: a test post's publication date (model test), or the planning date `as_of` (plan and backtest).
+
+| Input | Ordered by publication date | Value known at origin |
+|---|---|---|
+| earlier post count, gaps, month, weekday | yes | yes |
+| usual views, recent average, momentum, format lift | yes (strictly earlier dates, tested) | **no**: counts recorded at crawl |
+| title, tags, duration | - | not guaranteed: may have been edited |
+| channel category and video count (sampling) | - | **no**: recorded at crawl |
+| subscribers (backtest only) | yes (weekly, before `as_of`) | dated series |
+
+The target is also a crawl-time count, so older posts had longer to collect views, and training labels
+did not exist at the simulated date. Results are **retrospective**; they do not show forecasting skill.
+A prospective test needs counts captured at prediction time and again after a fixed horizon.
+The ablation in `evaluation.json` removes momentum and format lift; usual views still depends on crawl counts.
+
+## Backtest pool
+`two_later_posts` uses hindsight (only creators who kept posting). `all_known` does not: missing posts
+score zero. Report both. Windows overlap, and neither measures sponsorship return.
