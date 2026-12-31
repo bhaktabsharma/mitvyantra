@@ -62,7 +62,7 @@ function send(message){if($("send").disabled||!message.trim())return;act(async()
   state=j.state;if(j.plan)plan=j.plan;$("msg").value="";$("reply").textContent=`${j.reply} (Understood by ${j.understood_by}.)`})}
 $("send").onclick=()=>send($("msg").value);
 $("undo").onclick=()=>{({state,plan}=past.pop());$("reply").textContent="Restored the previous plan.";draw()};
-$("ok").onclick=()=>act(async()=>{const j=await call("/api/approve",state);$("reply").textContent="Approved and saved as "+j.file});
+$("ok").onclick=()=>act(async()=>{const j=await call("/api/approve",state);plan=j.plan;$("reply").textContent=j.saved?"Approved and saved as "+j.file:"Approved. Download the plan to keep it."});
 $("dl").onclick=()=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(plan,null,2)],{type:"application/json"}));a.download="plan.json";a.click();URL.revokeObjectURL(a.href)};
 function show(parent,value){
   if(value===null){add(parent,"p","Not run yet.","mute");return}

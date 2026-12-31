@@ -34,6 +34,9 @@ def test_goal_to_approved_plan(tmp_path, monkeypatch):
     assert "is in the plan" in say(f"why {who}?")["reply"]
     assert who not in {p["creator"] for p in say(f"remove {who}")["plan"]["picks"]}
     assert say("Cut the budget to ₹6,00,000")["plan"]["spent"] <= 600_000
+    assert web.post("/api/approve", json=state).json()["saved"] is False
+    assert not (tmp_path / "approved").exists()
+    monkeypatch.setenv("SAVE_APPROVALS", "1")
     assert web.post("/api/approve", json=state).json()["file"].endswith(".json")
     server.load.cache_clear(); server.cached.cache_clear()
 

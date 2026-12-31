@@ -55,3 +55,7 @@ def test_auditor_passes_ordinary_data_and_flags_an_outlier():
     result = audit(posts, pd.Timestamp("2019-01-01"), ["skincare"])
     assert (result.status == "check").sum() == 1
     assert (result.status == "no unusual pattern").sum() == 4
+
+def test_tiny_budget_buys_nothing():
+    plan = make_plan(candidates(), 1000)
+    assert plan["picks"] == [] and plan["spent"] == 0

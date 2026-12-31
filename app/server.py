@@ -1,12 +1,13 @@
 """API and web page. Run: uvicorn app.server:app"""
-import json, os, time
+import base64, json, os, secrets, time
 from collections import deque
 from functools import lru_cache
 from pathlib import Path
+from typing import Annotated
 import joblib
 import pandas as pd
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 from app.copilot import respond
 from ml.agents import TOPICS
@@ -18,11 +19,13 @@ ROOT = Path(__file__).resolve().parent.parent
 DATA = Path(os.environ.get("DATA_DIR", ROOT / "data"))
 app = FastAPI(title="Mitvyantra AI")
 
+Word = Annotated[str, Field(min_length=1, max_length=40)]
+
 class State(BaseModel):
     budget: float | None = Field(None, gt=0, le=1e9)
-    brand: list[str] = Field([], max_length=10)
-    avoid: list[str] = Field([], max_length=20)
-    exclude: list[str] = Field([], max_length=200)
+    brand: list[Word] = Field([], max_length=10)
+    avoid: list[Word] = Field([], max_length=20)
+    exclude: list[Word] = Field([], max_length=200)
 
 class Message(BaseModel):
     message: str = Field(min_length=1, max_length=500)
@@ -54,17 +57,35 @@ def cached(key):
 def planner(s):
     return cached(json.dumps(s, sort_keys=True))
 
-hits = deque()
+hits = {}  # client -> recent POST times; "*" is everyone
+
+def blocked(client):
+    now = time.monotonic()
+    if len(hits) > 1000:
+        hits.clear()
+    queues = [(hits.setdefault(client, deque()), 30), (hits.setdefault("*", deque()), 120)]
+    for queue, _ in queues:
+        while queue and now - queue[0] > 60:
+            queue.popleft()
+    if any(len(queue) >= most for queue, most in queues):
+        return True
+    for queue, _ in queues:
+        queue.append(now)
+    return False
 
 @app.middleware("http")
-async def limit(request, call_next):  # one shared limit, to protect a paid API key
+async def guard(request, call_next):
+    password = os.environ.get("APP_PASSWORD")
+    if password and request.url.path != "/api/health":
+        expected = b"Basic " + base64.b64encode(f"judge:{password}".encode())
+        if not secrets.compare_digest(request.headers.get("authorization", "").encode(), expected):
+            return Response(status_code=401, headers={"WWW-Authenticate": "Basic"})
     if request.method == "POST":
-        now = time.monotonic()
-        while hits and now - hits[0] > 60:
-            hits.popleft()
-        if len(hits) >= 60:
+        size = request.headers.get("content-length", "")
+        if not size.isdigit() or int(size) > 20_000:
+            return JSONResponse({"detail": "Request too large"}, 413)
+        if blocked(request.client.host if request.client else "unknown"):
             return JSONResponse({"detail": "Too many requests. Wait a minute."}, 429)
-        hits.append(now)
     return await call_next(request)
 
 @app.get("/api/evidence")
@@ -97,8 +118,12 @@ def approve(state: State):
         raise HTTPException(422, "There is no plan to approve")
     plan = {**planner(state.model_dump()), "settings": state.model_dump(),
             "approved_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
-    folder = DATA / "approved"
-    folder.mkdir(parents=True, exist_ok=True)
-    name = f"plan-{time.time_ns()}.json"
-    (folder / name).write_text(json.dumps(plan, indent=2))
-    return {"file": name}
+    name = None
+    if os.environ.get("SAVE_APPROVALS") == "1":  # off by default: no public file writes
+        folder = DATA / "approved"
+        folder.mkdir(parents=True, exist_ok=True)
+        if len(list(folder.glob("plan-*.json"))) >= 200:
+            raise HTTPException(429, "The approvals folder is full")
+        name = f"plan-{time.time_ns()}.json"
+        (folder / name).write_text(json.dumps(plan, indent=2))
+    return {"saved": name is not None, "file": name, "plan": plan}
