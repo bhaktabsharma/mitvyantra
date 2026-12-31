@@ -14,3 +14,4 @@ select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(-
 .scroll{overflow-x:auto}table{width:100%;border-collapse:collapse}td,th{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
 .range{display:block;position:relative;width:140px;height:8px;background:var(--line);border-radius:4px}.range i,.range b{position:absolute;top:0;bottom:0}.range i{background:var(--violet)}.range b{width:3px;background:var(--cyan)}
 .trio{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}.trio>*{min-width:0;overflow-wrap:anywhere}
+svg{width:100%;max-width:320px;height:auto}pre{overflow:auto}th{color:var(--mute)}

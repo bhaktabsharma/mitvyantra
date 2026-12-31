@@ -1,6 +1,6 @@
 export type State = { budget: number | null; brand: string[]; avoid: string[]; exclude: string[] }
 export type Pick = { creator: string; posts: number; cost: number; typical_views_per_post: number; usual_views: number; range_80: [number, number]; audit: string; to_check: string }
-export type Plan = { budget: number; spent: number; unspent: number; rough_total_views: number; as_of: string; solver: string; picks: Pick[]; creators: Record<string, Info>; why_not: Record<string, string>; agents: Agent[]; resolution: { agreed: string[]; stance: string; conflicts: Conflict[] } }
+export type Plan = { budget: number; spent: number; unspent: number; rough_total_views: number; as_of: string; solver: string; picks: Pick[]; creators: Record<string, Info>; why_not: Record<string, string>; trends: Record<string, Trend>; agents: Agent[]; resolution: { agreed: string[]; stance: string; conflicts: Conflict[] } }
 export type Health = { demo: boolean; model_ready: boolean; topics: string[]; notice: string }
 
 export async function api<T>(path: string, body?: unknown): Promise<T> {
@@ -20,7 +20,7 @@ export function problem(s: State) {
 }
 
 export const n = (x: number) => Math.round(x).toLocaleString('en-IN')
-export type Info = { usual_views: number; typical_views: number; range_80: [number, number]; topic_fit: number; audit: string; to_check: string }
+export type Info = { usual_views: number; typical_views: number; range_80: [number, number]; topic_fit: number; audit: string; to_check: string; uses_avoid: boolean }
 export type Creator = Info & { creator: string; predicted_views: number; posts: number; why_not: string }
 export const roster = (p: Plan): Creator[] => Object.entries(p.creators).map(([creator, c]) => ({
   ...c, creator, predicted_views: c.typical_views, posts: p.picks.find(x => x.creator === creator)?.posts ?? 0, why_not: p.why_not[creator] ?? '' }))
@@ -29,3 +29,8 @@ export type Conflict = { creator: string; for: string; against: { agent: string;
 export type SortKey = 'predicted_views' | 'usual_views' | 'topic_fit'
 export const rank = (list: Creator[], by: SortKey, query: string) =>
   list.filter(c => c.creator.toLowerCase().includes(query.trim().toLowerCase())).sort((a, b) => b[by] - a[by])
+export type Trend = { now: number; forecast: number; range: [number, number]; beats_no_change: boolean; posts: number; held_out_windows: number; held_out_mae: { chosen: number; no_change: number }; history: number[] }
+export type Evaluation = { chosen: string; rows: Record<string, number>; test_mae_log: Record<string, number>; test_rmse_log: number; test_r2: number; coverage_of_80_range: number; by_format: Record<string, { n: number; model_mae: number; median_mae: number; coverage: number }> }
+export type Evidence = { demo: boolean; data: Record<string, unknown> | null; model: Evaluation | null; plan_test: unknown; language_model: unknown }
+export const pct = (x: number) => `${(100 * x).toFixed(1)}%`
+export const flagged = (c: Creator) => c.audit !== 'no unusual pattern' || c.uses_avoid || c.topic_fit < 0.1

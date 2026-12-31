@@ -2,9 +2,11 @@ import { useEffect, useState } from 'react'
 import Agents from './Agents'
 import { api, Health, Plan, roster } from './api'
 import Creators from './Creators'
+import EvidenceScreen from './Evidence'
+import TrendsAudit from './TrendsAudit'
 import PlanScreen from './Plan'
 
-const VIEWS: Record<string, string> = { plan: 'Plan', creators: 'Creators', agents: 'Agent reasoning' }
+const VIEWS: Record<string, string> = { plan: 'Plan', creators: 'Creators', trends: 'Trends and audit', agents: 'Agent reasoning', evidence: 'Evidence' }
 
 export default function App() {
   const [health, setHealth] = useState<Health>()
@@ -28,8 +30,10 @@ export default function App() {
     {health?.demo && <p className="warn">Synthetic demo data. These are not real creators or results.</p>}
     {health && !health.model_ready && <p className="warn">No usable model. Run ingest and train first.</p>}
     <div hidden={view !== 'plan'}><PlanScreen health={health} onPlan={setPlan} /></div>
-    {view !== 'plan' && <div className="page">
-      {!plan ? <p>Build a plan on the <a href="#plan">Plan screen</a> first.</p> : view === 'creators' ? <Creators creators={roster(plan)} /> : <Agents plan={plan} />}
+    {view === 'evidence' && <div className="page"><EvidenceScreen /></div>}
+    {view !== 'plan' && view !== 'evidence' && <div className="page">
+      {!plan ? <p>Build a plan on the <a href="#plan">Plan screen</a> first.</p> : view === 'creators' ? <Creators creators={roster(plan)} />
+        : view === 'trends' ? <TrendsAudit plan={plan} /> : <Agents plan={plan} />}
     </div>}
   </>
 }

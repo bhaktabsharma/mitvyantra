@@ -99,7 +99,8 @@ def make_plan(c, budget, rate=0.5, floor=5000, max_posts=2):
             "why_not": why_not,
             "creators": {n: {"usual_views": int(r.usual), "typical_views": int(r.pred),
                              "range_80": [int(r.low), int(r.high)], "price": float(price[n]),
-                             "audit": r.status, "to_check": r.notes, "topic_fit": round(float(r.fit), 2)} for n, r in c.iterrows()}}
+                             "audit": r.status, "to_check": r.notes, "topic_fit": round(float(r.fit), 2),
+                             "uses_avoid": bool(r.avoid)} for n, r in c.iterrows()}}
 
 def aliases(posts):
     return {h: f"C{i:03d}" for i, h in enumerate(sorted(posts.creator.unique()), 1)}

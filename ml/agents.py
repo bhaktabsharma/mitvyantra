@@ -50,7 +50,8 @@ def trend_scout(posts, as_of, history=52, window=12, horizon=4):
                          "growth": float(next_share / now - 1) if now else 0.0,
                          "beats_no_change": bool(useful), "held_out_windows": len(held),
                          "held_out_mae": {"chosen": float(np.abs(held[:, column]).mean()),
-                                          "no_change": float(np.abs(held[:, 1]).mean())}, "posts": int(hit.sum())}
+                                          "no_change": float(np.abs(held[:, 1]).mean())}, "posts": int(hit.sum()),
+                         "history": [round(float(v), 4) for v in y[-26:]]}
     return result
 
 def audit(posts, as_of, brand, avoid=()):

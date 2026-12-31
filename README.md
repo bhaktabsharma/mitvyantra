@@ -54,7 +54,7 @@ flowchart LR
 | **Data Pipeline & Privacy** | Streamed YouNiverse sampler, **HMAC-SHA256** creator/post pseudonymization, strictly causal `usual_log_views` baseline, chronological splits, and synthetic fixture helpers. | `ml/sample_youniverse.py`, `ml/ingest.py`, `ml/synthetic.py`, `ml/disclosures.py` |
 | **Influencer Intel Model** | Log-view prediction model, out-of-time evaluation against baselines, calibrated 80% prediction intervals (`intel.joblib`, `evaluation.json`), and strict model version checks. | `ml/train.py`, `tests/test_train.py` |
 | **Agents & Decision Engine** | Trend Scout, Auditor (whole-word `avoid` matching), inspectable agent reasoning & conflict resolution panel, budget-constrained optimization, and strict conflict/exposure caps. | `ml/agents.py`, `ml/panel.py`, `ml/engine.py`, `tests/test_engine.py`, `tests/test_agents.py` |
-| **Web App, API & Copilot** | FastAPI backend with HTTP Basic auth (`APP_PASSWORD`), wrong-password lockout, rate limiting, INR/lakh/crore & multi-term `avoid` parsing, optional LLM intent/explanation layer, synthetic demo generator, and React UI (`/app` with Plan, Creators, and Agents views). | `app/server.py`, `app/copilot.py`, `app/demo.py`, `web/index.html`, `frontend/` |
+| **Web App, API & Copilot** | FastAPI backend with HTTP Basic auth (`APP_PASSWORD`), wrong-password lockout, rate limiting, INR/lakh/crore & multi-term `avoid` parsing, optional LLM intent/explanation layer, synthetic demo generator, and React UI (`/app` with Plan, Creators, Trends & Audit, Agents, and Evidence views). | `app/server.py`, `app/copilot.py`, `app/demo.py`, `web/index.html`, `frontend/` |
 | **Backtesting & Benchmarks** | Follower-count strategy comparison, rolling 60-day out-of-time plan backtests, and zero-shot LLM guess benchmark. | `ml/followers.py`, `ml/plantest.py`, `ml/llm_baseline.py` |
 | **Report, CI & Deployment** | Automated `report.pdf` generation, GitHub Actions CI (`ruff` + `pytest` across Python 3.11–3.13), Docker containerization (`python -m ml.train` startup), and Render Blueprint config. | `ml/report.py`, `.github/workflows/ci.yml`, `pyproject.toml`, `Dockerfile`, `render.yaml`, `start.sh` |
 
@@ -90,7 +90,7 @@ Open `http://127.0.0.1:8000` in your browser. Demo screens and PDFs are labelled
 
 ### React UI (`/app`, Node 22)
 
-The React UI (with **Plan**, **Creators**, and **Agents** views) is served at `/app` (`http://127.0.0.1:8000/app`). To build it locally (Docker builds it automatically):
+The React UI (with **Plan**, **Creators**, **Trends & Audit**, **Agents**, and **Evidence** views) is served at `/app` (`http://127.0.0.1:8000/app`). To build it locally (Docker builds it automatically):
 
 ```bash
 cd frontend && npm ci && npm run build
