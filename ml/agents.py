@@ -51,7 +51,8 @@ def audit(posts, as_of, brand, avoid=()):
     """Unusual patterns are things to check, not proof of anything."""
     d = _past(posts, as_of)
     d["fit"] = d.text.str.contains("|".join(TOPICS[b] for b in brand))
-    d["avoid"] = d.text.str.contains("|".join(map(re.escape, avoid))) if avoid else False
+    terms = "|".join(re.escape(w.strip().lower()) for w in avoid if w.strip())
+    d["avoid"] = d.text.str.contains(rf"(?<!\w)(?:{terms})(?:e?s)?(?!\w)") if terms else False
     d["like_rate"] = (d.like_count / d.view_count.replace(0, np.nan)
                       if "like_count" in d else np.nan)
     d["spike"] = d.target > np.log(5)

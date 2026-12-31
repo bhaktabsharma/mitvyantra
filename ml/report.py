@@ -39,7 +39,8 @@ def build(data="data", out="report.pdf"):
          "A seeded sample of Howto and Style channels, posts from 2017. Posts under 60 days old "
          "at crawl time are removed. Creator and video IDs are HMAC-SHA256 pseudonyms. Prices are simulated.")
     table([["Measure", "Value"]] + [[k, q[k]] for k in
-          ("rows_in", "rows_out", "creators", "duplicates", "too_new", "first", "last") if k in q])
+          ("rows_in", "rows_out", "creators", "duplicates", "conflicting_duplicates", "negative_views", "crawled_before_upload",
+           "too_new", "first", "last") if k in q])
     head("2. Model")
     text("Target: log views of a post minus the median log views of the creator's previous 10 posts "
          "(5 needed). Ridge, random forest and gradient boosting are compared on a validation period. "

@@ -10,10 +10,10 @@ def raw(n=40):
                          for c in ("A", "B") for i, day in enumerate(days)])
 
 def usual(df):
-    return process(df, "s")[0].set_index("post").usual_log_views
+    return process(df, "test-key-16chars")[0].set_index("post").usual_log_views
 
 def test_ids_hidden():
-    out, _ = process(raw(), "s")
+    out, _ = process(raw(), "test-key-16chars")
     assert not {"channel_id", "display_id"} & set(out.columns)
 
 def test_future_views_do_not_change_earlier_history():
@@ -29,7 +29,7 @@ def test_same_day_post_not_used_as_history():
     pd.testing.assert_series_equal(usual(df), usual(changed))
 
 def test_splits_are_chronological():
-    out, _ = process(raw(), "s")
+    out, _ = process(raw(), "test-key-16chars")
     spans = out.groupby("split").upload_date.agg(["min", "max"])
     order = spans.loc[["train", "valid", "calib", "test"]]
     assert all(order["max"].iloc[i] < order["min"].iloc[i + 1] for i in range(3))
@@ -37,4 +37,4 @@ def test_splits_are_chronological():
 def test_too_new_posts_removed():
     df = raw()
     df.loc[0, "upload_date"] = "2019-10-25"
-    assert process(df, "s")[1]["too_new"] == 1
+    assert process(df, "test-key-16chars")[1]["too_new"] == 1

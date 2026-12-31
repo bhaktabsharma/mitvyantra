@@ -9,16 +9,21 @@ from ml.agents import TOPICS
 UNITS = {"lakh": 1e5, "lakhs": 1e5, "lac": 1e5, "lacs": 1e5, "l": 1e5,
          "crore": 1e7, "crores": 1e7, "cr": 1e7, "k": 1e3}
 MONEY = re.compile(r"(₹|\brs\.?|\binr)?\s*(\d[\d,]*(?:\.\d+)?)\s*(lakhs?|lacs?|crores?|cr|l|k)?\b(?!\s*(?:followers|subscribers|subs|views))", re.I)
-AVOID = (r"\bavoid\s+(?:(?:creators?|anyone|people|who|that|which|posts?|about|any|the|"
-         r"promot(?:e|es|ing)|talk(?:s|ing)?)\s+)*(\w[\w-]*)")
+FILLER = r"(?:(?:creators?|anyone|people|who|that|which|posts?|about|any|the|also|promot(?:e|es|ing)|talk(?:s|ing)?)\s+)"
+STOP = ("cut|remove|drop|set|budget|keep|make|use|add|why|exclude|increase|reduce|lower|raise|spend|we|but|then|for|with|"
+        "our|my|i|rs|inr|please|thanks|focus|target|it|is")
+SEP = r"(?:\s*,\s*(?:(?:and|or)\s+)?|\s+(?:and|or)\s+|\s*&\s*)"
+AVOID = rf"\bavoid\s+{FILLER}*(\w[\w-]*(?:{SEP}{FILLER}*+(?!(?:{STOP})\b)(?!\d)\w[\w-]*)*)"
 HELP = 'Try "Why not C003?", "Remove C002", "Avoid giveaway" or "Cut the budget to ₹6,00,000".'
 
 def money(text):
-    for currency, number, unit in MONEY.findall(text):
-        unit = unit.lower()
-        if currency or (unit and (unit != "k" or "budget" in text.lower())):
-            return float(number.replace(",", "")) * UNITS.get(unit, 1)
-    if "budget" in text.lower():  # "cut the budget to 600000"
+    budget = "budget" in text.lower()
+    found = [(c, n, u.lower()) for c, n, u in MONEY.findall(text)]
+    strong = [m for m in found if m[0] or m[2] not in ("", "k", "l")]
+    weak = [m for m in found if budget and m[2] in ("k", "l")]  # "1 L" may be a litre
+    for _, number, unit in strong + weak:
+        return float(number.replace(",", "")) * UNITS.get(unit, 1)
+    if budget:  # "cut the budget to 600000"
         bare = re.search(r"\b(\d{1,2}(?:,\d{2})*,\d{3}|\d{5,})\b", text)
         if bare:
             return float(bare[1].replace(",", ""))
@@ -28,6 +33,15 @@ def inr(x):
     s = str(int(round(x)))
     head = re.sub(r"(\d)(?=(\d\d)+$)", r"\1,", s[:-3])
     return "₹" + (head + "," if head else "") + s[-3:]
+
+def avoided(t):
+    words = []
+    for found in re.findall(AVOID, t):
+        for part in re.split(SEP, found):
+            word = re.sub(f"^{FILLER}+", "", part)
+            if len(word) <= 40 and word not in words:
+                words.append(word)
+    return words
 
 def parse(text):
     t = text.lower()
@@ -42,7 +56,7 @@ def parse(text):
     elif ids and re.search(r"\b(remove|drop|exclude)\b", t):
         action = "remove"
     return {"action": action, "topics": topics, "creator": ids[0].upper() if ids else None,
-            "avoid": re.findall(AVOID, t)}
+            "avoid": avoided(t)}
 
 llm_calls = {}  # date -> count
 
@@ -50,7 +64,11 @@ def understand(text):
     """Rules by default; a language model improves intent and topics when a key is set."""
     base = parse(text)
     today = time.strftime("%Y-%m-%d")
-    cap = int(os.environ.get("LLM_DAILY_CAP", "200"))
+    try:
+        cap = int(os.environ.get("LLM_DAILY_CAP", "200"))
+    except ValueError:
+        logging.warning("LLM_DAILY_CAP is not a number; the language model is off")
+        cap = 0
     if not os.environ.get("ANTHROPIC_API_KEY") or llm_calls.get(today, 0) >= cap:
         return base, "rules"
     llm_calls[today] = llm_calls.get(today, 0) + 1
@@ -67,7 +85,10 @@ def understand(text):
         if out.get("action") in ("why", "remove", "update"):
             base["action"] = out["action"] if base["creator"] else "update"
         base["topics"] = [t for t in out.get("topics", []) if t in TOPICS] or base["topics"]
-        base["avoid"] = sorted(set(base["avoid"]) | {str(w).lower() for w in out.get("avoid", [])})
+        extra = out.get("avoid") or []
+        extra = extra.split(",") if isinstance(extra, str) else extra
+        extra = [w.strip().lower() for w in extra if isinstance(w, str)] if isinstance(extra, list) else []
+        base["avoid"] = sorted(set(base["avoid"]) | {w for w in extra if re.fullmatch(r"\w[\w -]{0,39}", w)})
         return base, "language model"
     except Exception as error:
         logging.warning("Language model unavailable: %s", type(error).__name__)
@@ -109,6 +130,9 @@ def respond(message, state, planner):
         new["brand"] = p["topics"] or old["brand"]
         new["avoid"] = sorted(set(old["avoid"]) | set(p["avoid"]))
 
+    if len(new["avoid"]) > 20:
+        new.update(old)
+        return answer("I can avoid at most 20 terms, so nothing changed.")
     if new["budget"] and not 0 < new["budget"] <= 1e9:
         new["budget"] = old["budget"]
         return answer("The budget must be above ₹0 and at most ₹100 crore.")
@@ -120,6 +144,10 @@ def respond(message, state, planner):
         return answer(f"I did not find a change to make. {HELP}")
     plan = planner(new)
     text = f"Plan uses {inr(plan['spent'])} of {inr(plan['budget'])}."
+    if plan.get("solver") == "time limit":
+        text += " The solver hit its time limit, so this may not be the best plan."
+    if new["avoid"]:
+        text += f" Avoiding: {', '.join(new['avoid'])}."
     if previous:
         before = {x["creator"] for x in previous["picks"]}
         after = {x["creator"] for x in plan["picks"]}

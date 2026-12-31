@@ -19,4 +19,4 @@ def test_empty_and_invalid_input_is_rejected():
     for bad in (fixture(20).iloc[0:0], fixture(20).assign(view_count="n/a"),
                 fixture(20).drop(columns="title")):
         with pytest.raises(ValueError):
-            process(bad, "k")
+            process(bad, "test-key-16chars")

@@ -39,7 +39,16 @@ def next_posts(posts, model, as_of):
                          "low": views(low), "high": views(high)})
 
 def make_plan(c, budget, rate=0.5, floor=5000, max_posts=2):
+    if not (np.isfinite(budget) and budget > 0):
+        raise ValueError("Budget must be a positive number")
+    if c.empty:
+        raise ValueError("No creators to choose from")
     price = c["price"] if "price" in c else np.maximum(floor, c.usual * rate).round(-2)
+    numbers = np.column_stack([price, c.usual, c.pred, c.low, c.high, c.fit, c.growth]).astype(float)
+    if not np.isfinite(numbers).all() or (price <= 0).any() or not c.fit.between(0, 1).all():
+        raise ValueError("Creator data has a missing or out-of-range number")
+    if not c.status.isin(["no unusual pattern", "check", "not enough data"]).all():
+        raise ValueError("Unknown audit status")
     clean = c.status == "no unusual pattern"
     eligible = (c.fit >= 0.1) & (c.avoid == 0)
     # Policy: unclear creators count at the low estimate, get one post and limited money.
@@ -55,6 +64,11 @@ def make_plan(c, budget, rate=0.5, floor=5000, max_posts=2):
     if res.x is None:
         raise RuntimeError(res.message)
     count = pd.Series(np.round(res.x).astype(int), index=c.index)
+
+    cost = count * price
+    if not ((count >= 0).all() and (count <= most).all() and cost.sum() <= budget + 1e-6
+            and cost[~clean].sum() <= 0.3 * budget + 1e-6):
+        raise RuntimeError("The solver result breaks a constraint")
 
     why_not = {}
     for i, name in enumerate(c.index):
@@ -74,6 +88,7 @@ def make_plan(c, budget, rate=0.5, floor=5000, max_posts=2):
     spent = sum(p["cost"] for p in picks)
     gave_up = c.loc[list(why_not)].nlargest(3, "pred")
     return {"budget": budget, "spent": spent, "unspent": budget - spent,
+            "solver": "optimal" if res.status == 0 else "time limit",
             "prices": "SIMULATED",
             "rough_total_views": sum(p["typical_views_per_post"] * p["posts"] for p in picks),
             "picks": picks,

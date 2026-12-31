@@ -1,10 +1,12 @@
 """API and web page. Run: uvicorn app.server:app"""
 import base64
 import json
+import logging
 import os
 import secrets
 import time
 from collections import deque
+from contextlib import asynccontextmanager
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated
@@ -18,10 +20,20 @@ from ml.agents import TOPICS
 from ml.disclosures import EVALUATION, SCOPE
 from ml.engine import run
 from ml.synthetic import is_synthetic
+from ml.train import check_model
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = Path(os.environ.get("DATA_DIR", ROOT / "data"))
-app = FastAPI(title="Mitvyantra AI")
+
+@asynccontextmanager
+async def lifespan(_):
+    if (os.environ.get("ANTHROPIC_API_KEY") and len(os.environ.get("APP_PASSWORD", "")) < 12
+            and os.environ.get("ALLOW_OPEN_LLM") != "1"):
+        raise RuntimeError("ANTHROPIC_API_KEY is set: set APP_PASSWORD (12+ characters), "
+                           "or ALLOW_OPEN_LLM=1 for local use only")
+    yield
+
+app = FastAPI(title="Mitvyantra AI", lifespan=lifespan)
 
 Word = Annotated[str, Field(min_length=1, max_length=40)]
 
@@ -38,13 +50,15 @@ class Message(BaseModel):
 @lru_cache
 def load():  # load only model files you trained yourself
     return (pd.read_csv(DATA / "processed" / "posts.csv"),
-            joblib.load(DATA / "model" / "intel.joblib"))
+            check_model(joblib.load(DATA / "model" / "intel.joblib")))
 
 def _plan(s):
     try:
         posts, model = load()
     except FileNotFoundError:
         raise HTTPException(503, "No model yet. Run ingest and train first.") from None
+    except ValueError as error:
+        raise HTTPException(503, str(error)) from None
     brand = [b for b in s["brand"] if b in TOPICS]
     if not brand:
         raise HTTPException(422, "Unknown brand topic")
@@ -53,6 +67,9 @@ def _plan(s):
         return {**plan, "synthetic": is_synthetic(DATA), "notice": f"{EVALUATION} {SCOPE}"}
     except ValueError as error:
         raise HTTPException(422, str(error)) from error
+    except RuntimeError:
+        logging.exception("Optimiser failed")
+        raise HTTPException(500, "The optimiser could not produce a verified plan.") from None
 
 @lru_cache(maxsize=64)
 def cached(key):
@@ -62,6 +79,8 @@ def planner(s):
     return cached(json.dumps(s, sort_keys=True))
 
 hits = {}  # client -> recent POST times; "*" is everyone
+
+fails = {}  # client -> recent wrong-password times
 
 def blocked(client):
     now = time.monotonic()
@@ -80,15 +99,26 @@ def blocked(client):
 @app.middleware("http")
 async def guard(request, call_next):
     password = os.environ.get("APP_PASSWORD")
+    client = request.client.host if request.client else "unknown"
     if password and request.url.path != "/api/health":
         expected = b"Basic " + base64.b64encode(f"judge:{password}".encode())
-        if not secrets.compare_digest(request.headers.get("authorization", "").encode(), expected):
+        if len(fails) > 1000:
+            fails.clear()
+        now, queue = time.monotonic(), fails.setdefault(client, deque())
+        while queue and now - queue[0] > 60:
+            queue.popleft()
+        if len(queue) >= 10:
+            return JSONResponse({"detail": "Too many wrong passwords. Wait a minute."}, 429)
+        given = request.headers.get("authorization", "")
+        if not secrets.compare_digest(given.encode(), expected):
+            if given:
+                queue.append(now)
             return Response(status_code=401, headers={"WWW-Authenticate": "Basic"})
     if request.method == "POST":
         size = request.headers.get("content-length", "")
         if not size.isdigit() or int(size) > 20_000:
             return JSONResponse({"detail": "Request too large"}, 413)
-        if blocked(request.client.host if request.client else "unknown"):
+        if blocked(client):
             return JSONResponse({"detail": "Too many requests. Wait a minute."}, 429)
     return await call_next(request)
 
@@ -110,7 +140,12 @@ def page():
 
 @app.get("/api/health")
 def health():
-    return {"ok": True, "demo": is_synthetic(DATA), "notice": f"{EVALUATION} {SCOPE}"}
+    try:
+        load()
+        ready = True
+    except (FileNotFoundError, ValueError):
+        ready = False
+    return {"ok": True, "model_ready": ready, "demo": is_synthetic(DATA), "notice": f"{EVALUATION} {SCOPE}"}
 
 @app.post("/api/chat")
 def chat(body: Message):

@@ -28,7 +28,7 @@ def build(folder):
         f["view_count"] = (f.view_count * rng.uniform(20, 80)).astype(int)
         f["like_count"] = (f.view_count * rng.uniform(.035, .045, len(f))).astype(int)
         parts.append(f)
-    posts = process(pd.concat(parts).assign(synthetic=True), "demo-key")[0]
+    posts = process(pd.concat(parts).assign(synthetic=True), "demo-key-not-secret")[0]
     (folder / "processed").mkdir(parents=True, exist_ok=True)
     posts.to_csv(folder / "processed" / "posts.csv", index=False)
     train(posts, folder / "model")

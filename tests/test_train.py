@@ -5,7 +5,7 @@ from ml.synthetic import fixture
 from ml.train import FEATURES, features, train
 
 def table(raw):
-    return features(process(raw, "s")[0]).set_index("post")
+    return features(process(raw, "test-key-16chars")[0]).set_index("post")
 
 def test_features_ignore_the_future():
     raw = fixture()
@@ -15,7 +15,7 @@ def test_features_ignore_the_future():
     pd.testing.assert_frame_equal(table(raw)[cols], table(changed)[cols])
 
 def test_training_outputs(tmp_path):
-    posts = process(fixture(), "s")[0]
+    posts = process(fixture(), "test-key-16chars")[0]
     assert (posts.recent_avg_views > 0).all()
     report = train(posts, tmp_path)
     assert 0.65 <= report["coverage_of_80_range"] <= 0.95

@@ -5,6 +5,7 @@ from pathlib import Path
 import joblib
 import numpy as np
 import pandas as pd
+import sklearn
 from sklearn.base import clone
 from sklearn.ensemble import HistGradientBoostingRegressor, RandomForestRegressor
 from sklearn.linear_model import Ridge
@@ -45,6 +46,13 @@ def features(posts):
 
 def mae(y, p):
     return float(np.mean(np.abs(y - p)))
+
+def check_model(model):
+    """Refuse a model file that this code and library version did not produce."""
+    if (not {"point", "low", "high", "margin", "features"} <= set(model) or model["features"] != FEATURES
+            or model.get("sklearn", "").split(".")[:2] != sklearn.__version__.split(".")[:2]):
+        raise ValueError("The model file is out of date. Run: python -m ml.train")
+    return model
 
 def train(posts, outdir):
     d = features(posts)
@@ -102,7 +110,7 @@ def train(posts, outdir):
         pred_views=views(pred), low_views=views(lo), high_views=views(hi)
     ).to_csv(out / "test_predictions.csv", index=False)
     joblib.dump({"point": models[best], "low": low, "high": high, "margin": margin,
-                 "features": FEATURES}, out / "intel.joblib")
+                 "features": FEATURES, "sklearn": sklearn.__version__}, out / "intel.joblib")
     (out / "evaluation.json").write_text(json.dumps(report, indent=2))
     return report
 

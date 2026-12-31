@@ -41,7 +41,7 @@ def test_end_to_end(tmp_path):
     raw = fixture()
     raw["title"] += " skincare"
     raw["like_count"] = raw.view_count // 25
-    posts = process(raw, "s")[0]
+    posts = process(raw, "test-key-16chars")[0]
     train(posts, tmp_path)
     plan = run(posts, joblib.load(tmp_path / "intel.joblib"))
     assert plan["picks"] and plan["spent"] <= plan["budget"] and plan["trends"]
@@ -51,7 +51,7 @@ def test_auditor_passes_ordinary_data_and_flags_an_outlier():
     raw = fixture()
     raw["like_count"] = raw.view_count * (raw.channel_id.map(
         {"A": 40, "B": 41, "C": 42, "D": 43, "E": 400})) // 1000
-    posts = process(raw, "s")[0]
+    posts = process(raw, "test-key-16chars")[0]
     result = audit(posts, pd.Timestamp("2019-01-01"), ["skincare"])
     assert (result.status == "check").sum() == 1
     assert (result.status == "no unusual pattern").sum() == 4
