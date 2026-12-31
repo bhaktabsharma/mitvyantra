@@ -62,12 +62,28 @@ flowchart LR
 
 ## Quickstart (Synthetic Demo, Python 3.11–3.13)
 
+### Linux / macOS (`bash` / `zsh`)
+
 ```bash
-python -m venv .venv
-source .venv/bin/activate        # Windows: .venv\Scripts\activate
+git clone https://github.com/bhaktabsharma/mitvyantra.git && cd mitvyantra
+python3 -m venv .venv
+source .venv/bin/activate
 pip install -r requirements.txt
 python -m app.demo
-DATA_DIR=data_demo uvicorn app.server:app   # PowerShell: $env:DATA_DIR="data_demo"; uvicorn app.server:app
+DATA_DIR=data_demo uvicorn app.server:app --host 0.0.0.0 --port 8000
+```
+
+> **Ubuntu / Debian:** If `venv` is not installed, run `sudo apt-get update && sudo apt-get install -y python3-venv` first.
+
+### Windows (PowerShell)
+
+```powershell
+git clone https://github.com/bhaktabsharma/mitvyantra.git; cd mitvyantra
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+python -m app.demo
+$env:DATA_DIR="data_demo"; uvicorn app.server:app
 ```
 
 Open `http://127.0.0.1:8000` in your browser. Demo screens and PDFs are labelled synthetic and are not evidence.
@@ -118,8 +134,27 @@ GitHub Actions CI runs `ruff` and `pytest` across Python `3.11`, `3.12`, and `3.
 
 ## Deployment & Prototype Limits
 
+### Linux Server (Direct)
+
 ```bash
-docker build -t mitvyantra . && docker run -p 8000:8000 mitvyantra
+chmod +x start.sh
+PORT=8000 ./start.sh
+```
+
+### Docker (Linux / macOS / Windows)
+
+```bash
+docker build -t mitvyantra .
+docker run -d -p 8000:8000 --name mitvyantra mitvyantra
+```
+
+With authentication and an LLM key enabled:
+
+```bash
+docker run -d -p 8000:8000 \
+  -e APP_PASSWORD="your-strong-password" \
+  -e ANTHROPIC_API_KEY="sk-ant-..." \
+  --name mitvyantra mitvyantra
 ```
 
 - **Render:** Create a Blueprint from [render.yaml](./render.yaml) and set `APP_PASSWORD` whenever a paid API key is set (share the password with judges). Without real data, the container serves the synthetic demo. For real data, use a private deploy repository containing `data/processed/posts.csv` and the result JSON files.
