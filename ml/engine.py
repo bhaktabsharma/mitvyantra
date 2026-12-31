@@ -78,14 +78,21 @@ def make_plan(c, budget, rate=0.5, floor=5000, max_posts=2):
             "picks": picks,
             "gave_up": [{"creator": n, "typical_views": int(r.pred), "why": why_not[n]}
                         for n, r in gave_up.iterrows()],
-            "why_not": why_not}
+            "why_not": why_not,
+            "creators": {n: {"usual_views": int(r.usual), "typical_views": int(r.pred),
+                             "range_80": [int(r.low), int(r.high)], "price": float(price[n]),
+                             "audit": r.status, "to_check": r.notes} for n, r in c.iterrows()}}
 
-def run(posts, model, budget=1_000_000, brand=("skincare", "sunscreen"), avoid=(), as_of=None):
+def run(posts, model, budget=1_000_000, brand=("skincare", "sunscreen"), avoid=(), as_of=None, exclude=()):
     if as_of is None:  # start of the test period, which the model has not seen
         as_of = posts.loc[posts.split == "test", "upload_date"].min()
     as_of = pd.Timestamp(as_of)
     trends = trend_scout(posts, as_of)
     c = next_posts(posts, model, as_of).join(audit(posts, as_of, brand, avoid), how="inner")
+    names = {h: f"C{i:03d}" for i, h in enumerate(sorted(posts.creator.unique()), 1)}
+    c = c.rename(index=names).drop(index=list(exclude), errors="ignore")
+    if c.empty:
+        raise ValueError("No creators left after exclusions")
     c["growth"] = [trends.get(t, {}).get("growth", 0.0) for t in c.topic]
     return {"as_of": str(as_of.date()), **make_plan(c, budget), "trends": trends}
 

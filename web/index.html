@@ -1,0 +1,53 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Mitvyantra AI</title>
+<link href="https://fonts.googleapis.com/css2?family=Anek+Latin:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#09090F;--card:#171827;--ink:#F5F3FF;--mute:#A1A1B5;--a:#8B5CF6;--b:#22D3EE;--warn:#FBBF24}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Anek Latin",system-ui,sans-serif}
+main{max-width:880px;margin:auto;padding:24px 16px}h1{font-size:2rem;margin:0 0 12px}
+textarea{box-sizing:border-box;width:100%;background:var(--card);color:var(--ink);border:1px solid #33344d;border-radius:8px;padding:12px;font:inherit}
+button{background:var(--a);color:#09090F;border:0;border-radius:6px;padding:8px 18px;font:600 1rem inherit;font-family:inherit;cursor:pointer}
+button:disabled{opacity:.4}:focus-visible{outline:2px solid var(--b);outline-offset:2px}
+#bar{display:flex;gap:2px;height:28px;background:var(--card);margin:12px 0}#bar i{background:var(--a)}#bar i:nth-child(even){background:var(--b)}
+.pick{border-top:1px solid #33344d;padding:10px 0}.mute{color:var(--mute)}.warn{color:var(--warn)}
+</style></head><body><main>
+<h1>Where should the money go?</h1>
+<p id="demo" class="warn" hidden>Synthetic demo data. These are not real creators or results.</p>
+<textarea id="msg" rows="3" maxlength="500" aria-label="Your goal or question">We are launching a sunscreen for college students and we have ₹10 lakh.</textarea>
+<p><button id="send">Send</button> <button id="undo" disabled>Undo</button> <button id="ok" disabled>Approve plan</button></p>
+<p id="reply" role="status"></p><div id="bar" aria-hidden="true"></div><div id="plan"></div>
+</main><script>
+const $=id=>document.getElementById(id), n=x=>x.toLocaleString("en-IN");
+let state={budget:null,brand:[],avoid:[],exclude:[]}, plan=null, past=[];
+function add(parent,tag,text,cls){const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;parent.append(e);return e}
+function draw(){
+  $("bar").replaceChildren();$("plan").replaceChildren();
+  $("undo").disabled=!past.length;$("ok").disabled=!plan||!plan.picks.length;
+  if(!plan)return;
+  add($("plan"),"p",`Plan as of ${plan.as_of}. Spent ₹${n(plan.spent)}, unspent ₹${n(plan.unspent)}. Prices are simulated.`,"mute");
+  for(const p of plan.picks){
+    add($("bar"),"i","").style.width=100*p.cost/plan.budget+"%";
+    const d=add($("plan"),"div","","pick");
+    add(d,"strong",`${p.creator}: ${p.posts} post(s), ₹${n(p.cost)}`);
+    add(d,"div",`Typical views per post ${n(p.typical_views_per_post)}, 80% range ${n(p.range_80[0])} to ${n(p.range_80[1])}; usual ${n(p.usual_views)}.`);
+    add(d,"div",`Audit: ${p.audit}${p.to_check?" ("+p.to_check+")":""}. Wrong if ${p.wrong_if}.`,p.audit=="check"?"warn":"mute");
+  }
+  if(plan.gave_up.length)add($("plan"),"h3","Given up");
+  for(const g of plan.gave_up)add($("plan"),"div",`${g.creator}: ${n(g.typical_views)} typical views, ${g.why}.`,"mute");
+}
+async function post(url,body){
+  const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+  const j=await r.json();if(!r.ok)throw Error(typeof j.detail=="string"?j.detail:"Check your input");return j}
+async function act(fn){
+  $("send").disabled=true;$("reply").textContent="Working…";
+  try{await fn()}catch(e){$("reply").textContent=e.message}
+  $("send").disabled=false;draw()}
+$("send").onclick=()=>act(async()=>{
+  const j=await post("/api/chat",{message:$("msg").value,state});
+  if(j.plan&&JSON.stringify(j.state)!=JSON.stringify(state))past.push({state,plan});
+  state=j.state;if(j.plan)plan=j.plan;$("msg").value="";
+  $("reply").textContent=`${j.reply} (Understood by ${j.understood_by}.)`});
+$("undo").onclick=()=>{({state,plan}=past.pop());$("reply").textContent="Restored the previous plan.";draw()};
+$("ok").onclick=()=>act(async()=>{const j=await post("/api/approve",state);$("reply").textContent="Approved and saved as "+j.file});
+fetch("/api/health").then(r=>r.json()).then(j=>$("demo").hidden=!j.demo);
+</script></body></html>
