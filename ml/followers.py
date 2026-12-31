@@ -1,7 +1,7 @@
 """Keep dated subscriber counts for the sampled creators. Use the same ANON_SALT as ingest."""
 import argparse, os
 import pandas as pd
-from ml.ingest import _hash
+from ml.ingest import pseudonym
 
 def main():
     p = argparse.ArgumentParser()
@@ -17,7 +17,7 @@ def main():
     for chunk in pd.read_csv(a.timeseries, sep="\t", usecols=["channel", "datetime", "subs"],
                              chunksize=1_000_000):
         ids = pd.Series(chunk.channel.dropna().unique())
-        chunk["creator"] = chunk.channel.map(dict(zip(ids, _hash(ids, salt))))
+        chunk["creator"] = chunk.channel.map(dict(zip(ids, pseudonym(ids, salt))))
         parts.append(chunk.loc[chunk.creator.isin(wanted), ["creator", "datetime", "subs"]])
     out = pd.concat(parts).rename(columns={"datetime": "date"}).dropna()
     if out.empty:

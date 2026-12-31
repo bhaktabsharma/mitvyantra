@@ -1,5 +1,5 @@
 """Validate posts, hide creator IDs, build leakage-safe targets, split by time."""
-import argparse, hashlib, json, os
+import argparse, hashlib, hmac, json, os
 from pathlib import Path
 import numpy as np
 import pandas as pd
@@ -7,8 +7,9 @@ import pandas as pd
 REQUIRED = ["channel_id", "display_id", "upload_date", "crawl_date",
             "view_count", "duration", "title"]
 
-def _hash(series, salt):
-    return series.map(lambda x: hashlib.sha256(f"{salt}{x}".encode()).hexdigest()[:16])
+def pseudonym(series, key):
+    """Keyed HMAC-SHA256: stable for one key, not reversible without it."""
+    return series.map(lambda x: hmac.new(key.encode(), str(x).encode(), hashlib.sha256).hexdigest()[:16])
 
 def process(raw, salt, min_age_days=60, window=10, min_history=5):
     missing = set(REQUIRED) - set(raw.columns)
@@ -29,7 +30,7 @@ def process(raw, salt, min_age_days=60, window=10, min_history=5):
     report["too_new"] = int((~old_enough).sum())
     d = d[old_enough & (d.view_count >= 0)]
 
-    d = d.assign(creator=_hash(d.channel_id, salt), post=_hash(d.display_id, salt))
+    d = d.assign(creator=pseudonym(d.channel_id, salt), post=pseudonym(d.display_id, salt))
     d = d.drop(columns=["channel_id", "display_id"])
     d = d.sort_values(["creator", "upload_date", "post"]).reset_index(drop=True)
 
@@ -69,8 +70,8 @@ def main():
     p.add_argument("--outdir", default="data/processed")
     a = p.parse_args()
     salt = os.environ.get("ANON_SALT")
-    if not salt:
-        raise SystemExit("Set ANON_SALT to a secret random string")
+    if not salt or len(salt) < 16:
+        raise SystemExit("Set ANON_SALT to a secret random string of 16+ characters")
     data, report = process(pd.read_json(a.input, lines=True), salt)
     report["raw_sha256"] = hashlib.sha256(Path(a.input).read_bytes()).hexdigest()
     out = Path(a.outdir)
