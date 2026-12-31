@@ -4,7 +4,7 @@
 
 **Leakage-safe creator performance intelligence & single-screen campaign planning engine.**
 
-*Built for the EnCode 2027 "Spend It Right" challenge — one goal sentence in, one defensible, auditable influencer plan out, with 80% prediction intervals, strict temporal validation, and zero fabricated metrics.*
+*Built for the EnCode 2027 "Spend It Right" challenge — one goal sentence in, one defensible, auditable influencer plan out, with 80% prediction intervals, date-based splits with retrospective evaluation, and zero fabricated metrics.*
 
 [![Python 3.11–3.13](https://img.shields.io/badge/Python-3.11--3.13-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-One--Screen%20UI-009688?style=for-the-badge&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)

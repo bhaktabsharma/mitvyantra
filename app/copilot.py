@@ -153,5 +153,5 @@ def respond(message, state, planner):
         after = {x["creator"] for x in plan["picks"]}
         change = plan["rough_total_views"] - previous["rough_total_views"]
         text += (f" Added: {', '.join(sorted(after - before)) or 'none'}. Given up: "
-                 f"{', '.join(sorted(before - after)) or 'none'}. Rough total views: {change:+,}.")
+                 f"{', '.join(sorted(before - after)) or 'none'}. Change in rough total views: {change:+,}.")
     return answer(text, plan)

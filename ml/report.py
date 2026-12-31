@@ -35,7 +35,8 @@ def build(data="data", out="report.pdf"):
         text("<b>SYNTHETIC DEMO DATA. Not evidence. Do not submit this file.</b>")
     text(f"<b>{EVALUATION} {SCOPE}</b>")
     head("1. Data")
-    text("YouNiverse (Ribeiro and West, ICWSM 2021), CC BY 4.0, zenodo.org/records/4650046. "
+    text("Generated synthetic data that only exercises the software, not YouNiverse data. Prices are simulated." if fake else
+         "YouNiverse (Ribeiro and West, ICWSM 2021), CC BY 4.0, zenodo.org/records/4650046. "
          "A seeded sample of Howto and Style channels, posts from 2017. Posts under 60 days old "
          "at crawl time are removed. Creator and video IDs are HMAC-SHA256 pseudonyms. Prices are simulated.")
     table([["Measure", "Value"]] + [[k, q[k]] for k in
@@ -88,6 +89,9 @@ def build(data="data", out="report.pdf"):
             canvas.setFont("Helvetica-Bold", 10)
             canvas.drawString(72, 24, "SYNTHETIC DEMO DATA - NOT EVIDENCE")
     doc.build(story, onFirstPage=stamp, onLaterPages=stamp)
+    if doc.page > 5:
+        Path(out).unlink()
+        raise ValueError(f"The report is {doc.page} pages; the limit is 5")
     return doc.page
 
 if __name__ == "__main__":

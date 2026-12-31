@@ -41,3 +41,17 @@ The ablation in `evaluation.json` removes momentum and format lift; usual views 
 score zero. Report both. Windows overlap, and neither measures sponsorship return.
 
 Each agent reports status, inputs, findings, evidence, uncertainty, warnings, limitations and duration (`ml/panel.py`).
+
+## Architecture
+```mermaid
+flowchart LR
+  UI[React UI] --> API[FastAPI]
+  API --> C[Copilot: rules, optional language model reads intent]
+  C --> T[Trend Scout: share forecast]
+  C --> I[Influencer Intel: trained model]
+  C --> A[Campaign Auditor: rules and statistics]
+  T --> O[Budget optimiser: integer programming]
+  I --> O
+  A --> O
+  O --> R[Plan, disagreements, evidence]
+```

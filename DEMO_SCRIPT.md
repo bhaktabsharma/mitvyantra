@@ -1,17 +1,17 @@
-# Two-minute video
+# Two-minute demo
 
-| Time | On screen | Say |
+Start with `sh run.sh` (Windows: `run.ps1`) and open http://127.0.0.1:8000. On demo data, open by saying:
+"This data is generated. We planted an unusual creator and invented the topic trends, to show how the system behaves."
+
+| Time | Do | Say |
 |---|---|---|
-| 0:00 | Send the unclear sunscreen goal | Brands pay before they know what will work. |
-| 0:15 | It asks only for the budget; type "₹10 lakh" | It asks only what changes the plan. |
-| 0:30 | Plan, budget bar, ranges | Who to back, how much, and what to expect. |
-| 0:50 | "Why this creator?" and an audit note | Each pick has reasons and a way to be proven wrong. |
-| 1:05 | "Why not?" on a given-up creator | It explains what was given up. |
-| 1:20 | "Cut the budget to ₹6,00,000" | The plan is rebuilt and the changes are listed. |
-| 1:35 | Evidence tab | Retrospective test results, including where the model fails. |
-| 1:50 | Approve plan | From an unclear goal to a confident decision. |
-
-Record with real data, never the demo data. Say the evaluation is retrospective.
-
-If recording on demo data, say so aloud. The demo data is generated. Its topic trends are invented, and it plants one creator with a very low like rate and one with giveaway posts.
-For a disagreement that changes the plan, use a sunscreen goal with a budget of ₹10 lakh.
+| 0:00 | Send `Help our new sunscreen get noticed.` | The goal is unclear, so it asks for the missing budget. |
+| 0:12 | Send `₹10 lakh` | It plans within the budget. Prices are simulated. |
+| 0:25 | Point to the spending bar and one creator's range | Each pick has an 80% range, not a single promise. |
+| 0:40 | Open **Creators**, tick two | Compare predictions, ranges, topic fit and audit status. |
+| 0:52 | Open **Agent reasoning** | A trend forecaster, a performance model and a rule-based auditor feed a mathematical optimiser. |
+| 1:05 | Show **Decision**, creator C040 | A high prediction, but an odd like rate. It gets no post; without the flag it would get one. A flag is not proof of fraud. |
+| 1:18 | Open **Trends and audit** | A trend is used only if it beat "no change" in earlier windows. |
+| 1:28 | Open **Plan**, send `why not C040` | Every exclusion can be questioned. |
+| 1:38 | Send `Cut the budget to ₹6,00,000` | The plan shows what was given up and keeps the earlier version. |
+| 1:48 | Open **Evidence** | Results are retrospective: view counts were recorded after posting. No reach, audience or sponsorship ROI is claimed. |
