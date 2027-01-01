@@ -21,11 +21,16 @@ HELP = 'Try "Why not C003?", "Remove C002", "Avoid giveaway" or "Cut the budget 
 AMT = (r"(?:(?P<cur>₹|\brs\.?|\binr)\s*)?(?<!c)(?<![\d,])(?P<num>\d[\d,]*(?:\.\d+)?)"
        r"(?:\s*(?P<unit>lakhs?|lacs?|crores?|cr|l|k|percent)(?![a-z])|\s*(?P<pct>%))?")
 CHANGES = [re.compile(p, re.I) for p in (
-    rf"\b(?P<word>increase|raise|add|cut|reduce|lower|decrease|drop)\b[^.;\d₹]*?\bby\s+{AMT}",
+    rf"\b(?P<word>increase|raise|add|cut|reduce|lower|decrease|drop|trim|slash|shave)\b[^.;\d₹]*?\bby\s+{AMT}",
     rf"\b(?P<word>add)\s+(?:another\s+|an extra\s+)?{AMT}",
     rf"{AMT}\s+(?P<word>more|extra|less)\b",
-    rf"\b(?P<word>cut|take|remove|reduce)\s+{AMT}\s+(?:from|off)\b")]
+    rf"\b(?P<word>cut|take|remove|reduce)\s+{AMT}\s+(?:from|off)\b",
+    rf"\b(?P<word>bump|boost)\b(?:\s+(?:it|the budget|spend))?(?:\s+up)?\s+{AMT}",
+    rf"{AMT}\s+(?P<word>badha|badhao|zyada|kam|ghata|ghatao)\b")]
+RAISE = ("increase", "raise", "add", "more", "extra", "bump", "boost", "badha", "badhao", "zyada")
+TWICE = re.compile(r"\b(double|halve)\b[^.;\d]*\b(?:budget|spend)\b", re.I)
 VAGUE = re.compile(rf"\b(?:increase|raise|cut|reduce|lower|decrease)\b(?:\s+(?:the|our|my))?(?:\s+(?:budget|spend))?\s+{AMT}", re.I)
+ASK = [VAGUE, re.compile(rf"\b(?:by|kam karo|badha do)\s+{AMT}", re.I)]
 NO = r"(?:\bno|\bnot|\bwithout|\bskip|\bdon'?t (?:include|want|use)|\bdo not (?:include|want|use)|(?<!don't )(?<!do not )\b(?:exclude|remove|drop))"
 CANNOT = {"creator_size": (r"subscribers?\b|\bsubs\b|followers?\b", "I cannot filter by creator size yet."),
           "engagement": (r"\bengagement\b", "I only predict views, not engagement, yet.")}
@@ -36,22 +41,28 @@ PRODUCT = (r"\b(?:we(?: are|'re)?|i am|i'm)\s+(?:now\s+)?(?:selling|sell|launchi
 def budget_change(text, budget):
     """(matched, new budget, question) for changes such as 'add 1 lakh' or 'cut by 20%'."""
     named = re.search(r"\b(budget|spend)", text, re.I)
-    for pattern in (*CHANGES, VAGUE):
-        m = pattern.search(text)
-        if not m:
-            continue
+    counted = re.search(r"views|followers|subs", text, re.I)
+    if m := TWICE.search(text):
+        return True, budget and float(round(budget * (2 if m[1].lower() == "double" else 0.5))), None
+
+    def is_money(m):
         unit = (m["unit"] or m["pct"] or "").lower()
-        if not (named or m["cur"] or unit.startswith(("la", "cr"))):
-            continue
-        if pattern is VAGUE:
-            return True, budget, "Change the budget to that amount, or by that amount? Say it again with to or by."
-        if budget is None:
-            return True, None, None
-        amount = float(m["num"].replace(",", ""))
-        amount = budget * amount / 100 if unit in ("%", "percent") else amount * UNITS.get(unit, 1)
-        sign = 1 if m["word"].lower() in ("increase", "raise", "add", "more", "extra") else -1
-        return True, float(round(budget + sign * amount)), None
-    return False, None, None
+        return bool(named or m["cur"] or unit.startswith(("la", "cr")) or (unit == "k" and not counted))
+
+    hits = [m for pattern in CHANGES for m in pattern.finditer(text) if is_money(m)]
+    if len({m["word"].lower() in RAISE for m in hits}) > 1:
+        return True, budget, "Those changes pull in opposite directions. Send one amount to add or cut."
+    if not hits:
+        if any(m and is_money(m) for m in (pattern.search(text) for pattern in ASK)):
+            return True, budget, "Change the budget to that amount, or by that amount? Say it again with to, or with increase or cut by."
+        return False, None, None
+    if budget is None:
+        return True, None, None
+    m = hits[0]
+    unit = (m["unit"] or m["pct"] or "").lower()
+    amount = float(m["num"].replace(",", ""))
+    amount = budget * amount / 100 if unit in ("%", "percent") else amount * UNITS.get(unit, 1)
+    return True, float(round(budget + (1 if m["word"].lower() in RAISE else -1) * amount)), None
 
 def money(text):
     budget = "budget" in text.lower()
@@ -91,10 +102,11 @@ def parse(text):
                if re.search(rf"{NO}\s+(?:any\s+|the\s+)?(?:{p})|(?:{p})\w*\s+(?:nahi|mat)\b", t)]
     topics = [n for n in topics if n not in dropped]
     avoid = avoided(t) + re.findall(r"\b(?:no|without|skip)\s+(tutorial|review|routine|haul)s?\b", t)
+    avoid += re.findall(r"\b([a-z]{3,})\s+wale\s+(?:creators?\s+)?(?:mat|nahi)\b", t)
     action = "update"
-    if ids and "why" in t:
+    if ids and re.search(r"why|\bky(?:u|on|un)\b", t):
         action = "why"
-    elif ids and re.search(r"\b(remove|drop|exclude)\b|(?:don'?t|do not) (?:add|include)", t):
+    elif ids and re.search(r"\b(remove|drop|exclude)\b|(?:don'?t|do not) (?:add|include)|\b(?:hata|nikal)", t):
         action = "remove"
     elif ids and re.search(r"\b(add|include)\b", t):
         action = "add"
@@ -189,6 +201,8 @@ def respond(message, state, planner):
         return {"reply": reply + notes, "state": new, "plan": plan, "understood_by": by}
 
     who = p["creator"]
+    if p["action"] in ("add", "remove") and len(set(re.findall(r"\bc\d{3,}\b", message.lower()))) > 1:
+        notes += f" I only handled {who}; send the others one at a time."
     if not who and previous and re.search(r"\bwhy\b", message, re.I):
         left = "; ".join(f"{g['creator']} ({g['why']})" for g in previous["gave_up"][:2])
         return answer("I picked the most value per rupee: predicted views adjusted for topic "
@@ -222,13 +236,14 @@ def respond(message, state, planner):
         if who and p["action"] == "add":
             new["include"] = sorted(set(old.get("include", [])) | {who})
             new["exclude"] = [x for x in old["exclude"] if x != who]
-            if len(set(re.findall(r"\bc\d{3,}\b", message.lower()))) > 1:
-                notes += f" I only added {who}; send the others one at a time."
         relative, changed, question = budget_change(message, old["budget"])
         if question:
             return answer(question, previous)
         new["budget"] = changed if relative else money(message) or old["budget"]
-        brand = [b for b in (p["topics"] or old["brand"]) if b not in p["dropped"]]
+        wanted = p["topics"] or old["brand"]
+        if p["topics"] and re.search(r"\b(also|too|as well|bhi)\b", message, re.I):
+            wanted = old["brand"] + [t for t in p["topics"] if t not in old["brand"]]
+        brand = [b for b in wanted if b not in p["dropped"]]
         switched = "product" in p["unsupported"] or bool(not old["brand"] and not p["topics"] and p["keywords"])
         cleared = " I cleared the old plan so it is not approved by mistake." if previous else ""
         if switched:
