@@ -24,10 +24,6 @@ def test_budget(message, budget, monkeypatch):
 def test_negation(message, brand, monkeypatch):
     assert ask(message, monkeypatch)["state"]["brand"] == brand
 
-def test_new_product_clears_plan(monkeypatch):
-    out = ask("We are selling protein powder for gym goers", monkeypatch)
-    assert out["clear"] and out["state"]["brand"] == [] and out["plan"] is None
-
 def test_format_and_unsupported(monkeypatch):
     assert ask("No tutorials please", monkeypatch)["state"]["avoid"] == ["tutorial"]
     for message in ("Only creators under 50k subscribers", "Focus on engagement"):

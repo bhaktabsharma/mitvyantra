@@ -27,7 +27,9 @@ VAGUE = re.compile(rf"\b(?:increase|raise|cut|reduce|lower|decrease)\b(?:\s+(?:t
 NO = r"(?:\bno|\bnot|\bwithout|\bskip|\bdon'?t (?:include|want|use)|\bdo not (?:include|want|use)|(?<!don't )(?<!do not )\b(?:exclude|remove|drop))"
 CANNOT = {"creator_size": (r"subscribers?\b|\bsubs\b|followers?\b", "I cannot filter by creator size yet."),
           "engagement": (r"\bengagement\b", "I only predict views, not engagement, yet.")}
-NEW_PRODUCT = r"\b(?:we(?: are|'re)?|i am|i'm)\s+(?:now\s+)?(?:selling|sell|launching|launch|promoting)\b"
+PRODUCT = (r"\b(?:we(?: are|'re)?|i am|i'm)\s+(?:now\s+)?(?:selling|sell|launching|launch|promoting)\s+(?:(?:a|an|the|our|my|new)\s+)*+"
+           r"(?!(?:same|this|that|it|to|for|campaign|product)\b)([a-z][a-z-]*(?: (?!(?:for|to|with|and|in|on|budget)\b)[a-z][a-z-]*){0,2})"
+           r"(?:\s+(?:for|to)\s+(?!(?:a|an|the)\b)([a-z][a-z-]{2,}))?")
 
 def budget_change(text, budget):
     """(matched, new budget, question) for changes such as 'add 1 lakh' or 'cut by 20%'."""
@@ -95,9 +97,12 @@ def parse(text):
     elif ids and re.search(r"\b(add|include)\b", t):
         action = "add"
     unsupported = [k for k, (pattern, _) in CANNOT.items() if re.search(pattern, t)]
-    if not topics and re.search(NEW_PRODUCT, t):
+    keywords, found = [], re.search(PRODUCT, t)
+    if found and not any(re.search(x, found[1]) for x in TOPICS.values()):
+        product, audience = found.groups()
+        keywords = [product] + ([product.split()[0]] if " " in product else []) + ([audience] if audience else [])
         unsupported.append("product")
-    return {"unsupported": unsupported, "action": action, "topics": topics, "creator": ids[0].upper() if ids else None,
+    return {"keywords": keywords, "unsupported": unsupported, "action": action, "topics": topics, "creator": ids[0].upper() if ids else None,
             "avoid": avoid, "dropped": dropped}
 
 llm_calls = {}  # date -> count
@@ -125,6 +130,7 @@ def understand(text):
         if out.action:
             base["action"] = out.action if base["creator"] else "update"
         base["topics"] = out.topics or base["topics"]
+        base["keywords"] = out.keywords[:5] or base["keywords"]
         for key in ("dropped", "avoid", "unsupported"):
             base[key] = sorted(set(base[key]) | set(getattr(out, key)))
         return base, "language model"
@@ -197,11 +203,13 @@ def respond(message, state, planner):
             return answer(question, previous)
         new["budget"] = changed if relative else money(message) or old["budget"]
         brand = [b for b in (p["topics"] or old["brand"]) if b not in p["dropped"]]
-        if "product" in p["unsupported"]:
-            new["brand"] = []
-            cleared = " I cleared the old plan so it is not approved by mistake." if previous else ""
-            return {**answer(f"I cannot plan for that product: this version only matches {', '.join(TOPICS)}.{cleared}"),
-                    "clear": True}
+        switched = "product" in p["unsupported"] or bool(not old["brand"] and not p["topics"] and p["keywords"])
+        cleared = " I cleared the old plan so it is not approved by mistake." if previous else ""
+        if switched:
+            brand, new["include"] = p["keywords"], []
+            if not brand:
+                new["brand"] = []
+                return {**answer(f"I could not work out what to match for that product.{cleared}"), "clear": True}
         if p["dropped"] and not brand:
             notes += " That would leave no topic, so I kept the current ones."
         elif p["dropped"] and brand == old["brand"]:
@@ -226,12 +234,21 @@ def respond(message, state, planner):
     except HTTPException as error:
         if error.status_code != 422:
             raise
+        if new["brand"] != old["brand"] and any(b not in TOPICS for b in new["brand"]):
+            new["brand"] = []
+            return {**answer(f"{error.detail}{' I cleared the old plan.' if previous else ''}"), "clear": True}
         new.clear()
         new.update(old)
         return answer(f"{error.detail} Nothing changed.", previous)
     text = f"Plan uses {inr(plan['spent'])} of {inr(plan['budget'])}."
     if plan.get("solver") == "time limit":
         text += " The solver hit its time limit, so this may not be the best plan."
+    uncovered = plan.get("uncovered", [])
+    words = [b for b in new["brand"] if b not in TOPICS and b not in uncovered]
+    if words:
+        text += f" Matched titles and tags on: {', '.join(words)}. Check these before approving."
+    if uncovered:
+        text += f" Too little data about: {', '.join(uncovered)}."
     if new.get("include"):
         text += f" Kept in at your request: {', '.join(new['include'])}."
     if new["avoid"]:

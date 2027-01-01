@@ -63,6 +63,7 @@ export default function PlanScreen({ health, onPlan }: { health?: Health; onPlan
         <label>Budget (₹)<input inputMode="numeric" value={budget} onChange={e => setBudget(e.target.value.replace(/\D/g, ''))} /></label>
         <label>Avoid terms, separated by commas<input value={avoid} onChange={e => setAvoid(e.target.value)} /></label>
         <button disabled={busy} onClick={() => build(state)}>{busy ? 'Working…' : 'Build plan'}</button>
+        {topics.some(t => !health?.topics.includes(t)) && <button className="quiet" onClick={() => setTopics(topics.filter(t => health?.topics.includes(t)))}>Remove keywords: {topics.filter(t => !health?.topics.includes(t)).join(', ')}</button>}
         {include.length > 0 && <button className="quiet" onClick={() => setInclude([])}>Stop forcing: {include.join(', ')}</button>}
         {exclude.length > 0 && <button className="quiet" onClick={() => setExclude([])}>Restore removed: {exclude.join(', ')}</button>}
         <p role="status">{message}</p>

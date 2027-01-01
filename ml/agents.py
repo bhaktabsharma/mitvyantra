@@ -16,6 +16,16 @@ def _past(posts, as_of):
     d["text"] = d.text.str.lower()
     return d
 
+MIN_CREATORS = 3  # fewer than this and a free keyword gets no plan
+
+def term_regex(term):
+    return TOPICS.get(term) or rf"(?<!\w){re.escape(term)}(?:e?s)?(?!\w)"
+
+def coverage(posts, as_of, terms):
+    """How many creators use each term in at least a tenth of their last 30 posts."""
+    d = _past(posts, as_of).sort_values("upload_date").groupby("creator").tail(30)
+    return {t: int((d.text.str.contains(term_regex(t)).groupby(d.creator).mean() >= 0.1).sum()) for t in terms}
+
 def trend_scout(posts, as_of, history=52, window=12, horizon=4):
     """Forecast each topic's share of posts; use the trend only if it beats 'no change'."""
     d = _past(posts, as_of)
@@ -57,7 +67,7 @@ def trend_scout(posts, as_of, history=52, window=12, horizon=4):
 def audit(posts, as_of, brand, avoid=()):
     """Unusual patterns are things to check, not proof of anything."""
     d = _past(posts, as_of)
-    d["fit"] = d.text.str.contains("|".join(TOPICS[b] for b in brand))
+    d["fit"] = d.text.str.contains("|".join(term_regex(b) for b in brand))
     terms = "|".join(re.escape(w.strip().lower()) for w in avoid if w.strip())
     d["avoid"] = d.text.str.contains(rf"(?<!\w)(?:{terms})(?:e?s)?(?!\w)") if terms else False
     d["like_rate"] = (d.like_count / d.view_count.replace(0, np.nan)

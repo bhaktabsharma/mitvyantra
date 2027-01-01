@@ -3,6 +3,7 @@ import base64
 import json
 import logging
 import os
+import re
 import secrets
 import time
 from collections import deque
@@ -17,7 +18,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from app.copilot import respond
-from ml.agents import TOPICS
+from ml.agents import MIN_CREATORS, TOPICS, coverage
 from ml.disclosures import EVALUATION, SCOPE
 from ml.engine import run, scenarios
 from ml.synthetic import is_synthetic
@@ -61,12 +62,15 @@ def _plan(s, solve=run):
         raise HTTPException(503, "No model yet. Run ingest and train first.") from None
     except ValueError as error:
         raise HTTPException(503, str(error)) from None
-    brand = [b for b in s["brand"] if b in TOPICS]
+    terms = [b for b in s["brand"] if re.fullmatch(r"\w[\w -]{1,39}", b)]
+    as_of = pd.Timestamp(posts.loc[posts.split == "test", "upload_date"].min())
+    counts = coverage(posts, as_of, [t for t in terms if t not in TOPICS])
+    brand = [t for t in terms if t in TOPICS or counts[t] >= MIN_CREATORS]
     if not brand:
-        raise HTTPException(422, "Unknown brand topic")
+        raise HTTPException(422, f"This data has too few posts about {', '.join(s['brand'])} to plan.")
     try:
         plan = solve(posts, model, s["budget"], brand, s["avoid"], exclude=s["exclude"], include=s.get("include", []))
-        return {**plan, "synthetic": is_synthetic(DATA), "notice": f"{EVALUATION} {SCOPE}"}
+        return {**plan, "uncovered": [t for t in terms if t not in brand], "synthetic": is_synthetic(DATA), "notice": f"{EVALUATION} {SCOPE}"}
     except ValueError as error:
         raise HTTPException(422, str(error)) from error
     except RuntimeError:
