@@ -9,7 +9,7 @@ from pathlib import Path
 from ml.synthetic import is_synthetic
 
 AGGREGATES = {"processed/quality.json": "data_quality.json", "model/evaluation.json": "evaluation.json",
-              "model/plan_test.json": "plan_test.json", "model/ranking.json": "ranking.json",
+              "model/plan_test.json": "plan_test.json", "model/ranking.json": "ranking.json", "model/ablation.json": "ablation.json",
               "model/llm_baseline.json": "llm_baseline.json"}
 
 
@@ -18,6 +18,7 @@ def steps(raw, data, categories, channels):
     yield ["ml.sample_youniverse", "--channels", raw / "df_channels_en.tsv.gz", "--videos", raw / "yt_metadata_en.jsonl.gz",
            "--out", sample, "--categories", *categories, "--n-channels", str(channels)]
     yield ["ml.ingest", "--input", sample, "--outdir", data / "processed"]
+    yield ["ml.ablate", "--posts", posts, "--outdir", data / "model"]
     yield ["ml.train", "--posts", posts, "--outdir", data / "model"]
     yield ["ml.followers", "--timeseries", raw / "df_timeseries_en.tsv.gz", "--posts", posts,
            "--out", data / "processed" / "followers.csv"]

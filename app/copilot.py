@@ -236,6 +236,9 @@ def respond(message, state, planner):
         if who and p["action"] == "add":
             new["include"] = sorted(set(old.get("include", [])) | {who})
             new["exclude"] = [x for x in old["exclude"] if x != who]
+        m = re.search(r"\b(?:max(?:imum)?|at most|only|up to)\s+(\d{1,2})\s+creators?\b", message, re.I)
+        if m and int(m[1]) and min(int(m[1]), 50) != old.get("max_creators", 10):
+            new["max_creators"] = min(int(m[1]), 50)
         relative, changed, question = budget_change(message, old["budget"])
         if question:
             return answer(question, previous)

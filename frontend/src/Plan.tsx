@@ -3,7 +3,7 @@ import { api, Health, n, Plan, problem, save, State, terms, Version } from './ap
 import { compare, isUndo } from './compare'
 import Scenarios from './Scenarios'
 
-const key = (s: State) => JSON.stringify([s.budget, s.brand, s.avoid, s.exclude, s.include])
+const key = (s: State) => JSON.stringify([s.budget, s.brand, s.avoid, s.exclude, s.include, s.max_creators ?? 10])
 const EXAMPLES = ['We want college students to notice our new sunscreen.', 'Launch a haircare range with ₹10 lakh, avoid giveaway.']
 
 export default function PlanScreen({ health, onPlan }: { health?: Health; onPlan: (p?: Plan) => void }) {
@@ -13,6 +13,8 @@ export default function PlanScreen({ health, onPlan }: { health?: Health; onPlan
   const [avoid, setAvoid] = useState('')
   const [exclude, setExclude] = useState<string[]>([])
   const [include, setInclude] = useState<string[]>([])
+  const [limit, setLimit] = useState(10)
+  const [focus, setFocus] = useState('')
   const [plan, setPlan] = useState<Plan>()
   const [built, setBuilt] = useState<State>()
   const [log, setLog] = useState<{ you: string; reply: string }[]>([])
@@ -22,7 +24,7 @@ export default function PlanScreen({ health, onPlan }: { health?: Health; onPlan
   const [busy, setBusy] = useState(false)
 
   useEffect(() => { onPlan(plan) }, [plan, onPlan])
-  const state: State = { budget: Number(budget) || null, brand: topics, avoid: terms(avoid), exclude, include }
+  const state: State = { budget: Number(budget) || null, brand: topics, avoid: terms(avoid), exclude, include, max_creators: limit }
 
   async function run(work: () => Promise<void>) {
     setBusy(true); setMessage('')
@@ -38,7 +40,7 @@ export default function PlanScreen({ health, onPlan }: { health?: Health; onPlan
     if (plan && built && key(built) !== key(s)) setPast(p => [...p, { state: built, plan }].slice(-10))
     setPlan(next); setBuilt(s); setCmp(undefined)
   }
-  function fill(s: State) { setTopics(s.brand); setBudget(String(s.budget ?? '')); setAvoid(s.avoid.join(', ')); setExclude(s.exclude); setInclude(s.include) }
+  function fill(s: State) { setTopics(s.brand); setBudget(String(s.budget ?? '')); setAvoid(s.avoid.join(', ')); setExclude(s.exclude); setInclude(s.include); setLimit(s.max_creators ?? 10) }
   function undo() {
     const last = past[past.length - 1]
     if (!last) return setMessage('There is nothing to undo.')
@@ -84,12 +86,14 @@ export default function PlanScreen({ health, onPlan }: { health?: Health; onPlan
         {!plan ? <p className="mute">Choose topics and a budget, then build a plan.</p> : <>
           {stale && <p className="warn">Settings changed. Build the plan again.</p>}
           <h2>₹{n(plan.spent)} of ₹{n(plan.budget)} allocated</h2>
-          <div className="bar">{plan.picks.map(p => <i key={p.creator} title={`${p.creator}: ₹${n(p.cost)}`} style={{ width: `${100 * p.cost / plan.budget}%` }} />)}</div>
+          <div className="bar">{plan.picks.map(p => <i key={p.creator} role="button" tabIndex={0} aria-label={`Show ${p.creator}`} onClick={() => { setFocus(p.creator); document.getElementById(p.creator)?.scrollIntoView({ block: 'center' }) }} onKeyDown={e => e.key === 'Enter' && e.currentTarget.click()} title={`${p.creator}: ₹${n(p.cost)}`} style={{ width: `${100 * p.cost / plan.budget}%` }} />)}</div>
           <p className="mute">₹{n(plan.unspent)} unspent{plan.unspent_reason && `: ${plan.unspent_reason}`}. About {n(plan.rough_total_views)} views, a rough total and not a guarantee. Planned as of {plan.as_of}; prices are simulated.</p>
+          {plan.total_range && <p className="mute">Total between {n(plan.total_range[0])} and {n(plan.total_range[1])} views if every post runs low or high together. This is wider than a true 80% range and is not backtested.</p>}
+          {!!plan.limit_cost && <p className="mute">The creator limit changes rough views by {n(-plan.limit_cost)}.</p>}
           {!plan.picks.length && <p className="warn">No creator could be funded: {plan.unspent_reason}. Change the topics, budget or avoid terms.</p>}
           {plan.solver !== 'optimal' && <p className="warn">The solver hit its time limit, so this may not be the best plan.</p>}
-          {plan.picks.map(p => <article className="glass" key={p.creator}>
-            <h3>{p.creator}: {p.posts} post(s), ₹{n(p.cost)}</h3>
+          {plan.picks.map(p => <article className={focus === p.creator ? 'glass on' : 'glass'} id={p.creator} key={p.creator}>
+            <h3>{p.creator}: {p.posts} post(s), ₹{n(p.cost)}{p.confidence && `, ${p.confidence} confidence`}</h3>
             <p>Typical {n(p.typical_views_per_post)} views per post (80% range {n(p.range_80[0])} to {n(p.range_80[1])}); usual {n(p.usual_views)}.</p>
             <p className={p.audit === 'check' ? 'warn' : 'mute'}>Audit: {p.audit}{p.to_check && ` (${p.to_check})`}</p>
             <p className="mute">This pick is wrong if {p.wrong_if}.</p>

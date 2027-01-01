@@ -57,7 +57,7 @@ def why_unspent(left, budget, price, count, most, clean, eligible):
         return "the only posts that fit are from creators under review, who are capped at 30% of the budget together"
     return "the solver found no better combination within its tolerance"
 
-def make_plan(c, budget, rate=0.5, floor=5000, max_posts=2, include=()):
+def make_plan(c, budget, rate=0.5, floor=5000, max_posts=2, include=(), max_creators=10):
     if not (np.isfinite(budget) and budget > 0):
         raise ValueError("Budget must be a positive number")
     if c.empty:
@@ -92,12 +92,17 @@ def make_plan(c, budget, rate=0.5, floor=5000, max_posts=2, include=()):
     needed = spend @ forced
     if needed[0] > budget or needed[1] > 0.3 * budget:
         raise ValueError(f"The added creators ({', '.join(sorted(include))}) do not fit the budget limits.")
-    res = milp(-value.to_numpy(), integrality=np.ones(len(c)), bounds=Bounds(forced, most),
-               constraints=LinearConstraint(spend, -np.inf, [budget, 0.3 * budget]),
+    n, k = len(c), max(max_creators, int(forced.sum()))
+    # x = posts per creator, y = 1 if the creator is used: x <= most*y and sum(y) <= k
+    res = milp(np.r_[-value.to_numpy(), np.zeros(n)], integrality=np.ones(2 * n),
+               bounds=Bounds(np.r_[forced, np.zeros(n)], np.r_[most, np.ones(n)]),
+               constraints=[LinearConstraint(np.hstack([spend, np.zeros_like(spend)]), -np.inf, [budget, 0.3 * budget]),
+                            LinearConstraint(np.hstack([np.eye(n), -np.diag(most)]), -np.inf, 0),
+                            LinearConstraint(np.r_[np.zeros(n), np.ones(n)], -np.inf, k)],
                options={"time_limit": 20})
     if res.x is None:
         raise RuntimeError(res.message)
-    count = pd.Series(np.round(res.x).astype(int), index=c.index)
+    count = pd.Series(np.round(res.x[:n]).astype(int), index=c.index)
 
     cost = count * price
     if not ((count >= forced).all() and (count <= most).all() and cost.sum() <= budget + 1e-6
@@ -114,16 +119,20 @@ def make_plan(c, budget, rate=0.5, floor=5000, max_posts=2, include=()):
                          "price is above the per-creator limit" if most[i] == 0 else
                          "its range is very wide, so it counts at its low estimate" if r.get("abstain", False)
                          else "less value for the money than the picks")
+    spread = (c.high + 1) / (c.low + 1)  # confidence: low if flagged, high if clean and narrower than the median
     picks = [{"creator": n, "posts": int(k), "cost": float(price[n] * k),
               "usual_views": int(c.usual[n]), "typical_views_per_post": int(c.pred[n]),
               "range_80": [int(c.low[n]), int(c.high[n])], "topic_fit": float(c.fit[n]),
+              "confidence": "low" if not clean[n] else "high" if spread[n] <= spread.median() else "medium",
               "audit": c.status[n], "to_check": c.notes[n],
               "wrong_if": f"a post gets under {int(c.low[n]):,} views"}
              for n, k in count[count > 0].items()]
     spent = sum(p["cost"] for p in picks)
     gave_up = c.loc[list(why_not)].nlargest(3, "pred")
     return {"budget": budget, "spent": spent, "unspent": budget - spent,
-            "unspent_reason": why_unspent(budget - spent, budget, price, count, most, clean, eligible),
+            "total_range": [sum(p["range_80"][i] * p["posts"] for p in picks) for i in (0, 1)],
+            "unspent_reason": f"the limit of {k} creators is reached" if len(picks) >= k and budget - spent >= price.min()
+            else why_unspent(budget - spent, budget, price, count, most, clean, eligible),
             "solver": "optimal" if res.status == 0 else "time limit",
             "prices": "SIMULATED",
             "rough_total_views": sum(p["typical_views_per_post"] * p["posts"] for p in picks),
@@ -164,13 +173,13 @@ def prepare(posts, model, brand, avoid, as_of, exclude, seconds=None):
         raise ValueError("No creators left after exclusions")
     return c, trends, as_of
 
-def scenarios(posts, model, budget=1_000_000, brand=("skincare", "sunscreen"), avoid=(), as_of=None, exclude=(), include=()):
+def scenarios(posts, model, budget=1_000_000, brand=("skincare", "sunscreen"), avoid=(), as_of=None, exclude=(), include=(), max_creators=10):
     """Solve again at other budgets and under other rules. No constraint is ever relaxed."""
     c = prepare(posts, model, brand, avoid, as_of, exclude)[0]
 
     def solve(label, limit, pool=c, **rules):
         try:
-            plan = make_plan(pool, limit, include=include, **rules)
+            plan = make_plan(pool, limit, include=include, max_creators=max_creators, **rules)
         except ValueError:
             if not include:
                 raise
@@ -188,11 +197,13 @@ def scenarios(posts, model, budget=1_000_000, brand=("skincare", "sunscreen"), a
             "alternatives": alternatives}
 
 def run(posts, model, budget=1_000_000, brand=("skincare", "sunscreen"), avoid=(), as_of=None,
-        exclude=(), include=()):
+        exclude=(), include=(), max_creators=10):
     seconds = []
     c, trends, as_of = prepare(posts, model, brand, avoid, as_of, exclude, seconds)
-    plan = make_plan(c, budget, include=include)
-    unflagged = make_plan(c.assign(status=CLEAN), budget, include=include)  # what-if, only to show the audit's effect
+    plan = make_plan(c, budget, include=include, max_creators=max_creators)
+    free = make_plan(c, budget, include=include, max_creators=len(c))
+    plan["limit_cost"] = free["rough_total_views"] - plan["rough_total_views"]
+    unflagged = make_plan(c.assign(status=CLEAN), budget, include=include, max_creators=max_creators)  # what-if, only to show the audit's effect
     read = int((pd.to_datetime(posts.upload_date) < as_of).sum())
     return {"as_of": str(as_of.date()), **plan, "trends": trends,
             **panel(c, trends, plan, unflagged, avoid, read, seconds)}

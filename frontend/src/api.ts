@@ -1,6 +1,6 @@
-export type State = { budget: number | null; brand: string[]; avoid: string[]; exclude: string[]; include: string[] }
-export type Pick = { creator: string; posts: number; cost: number; typical_views_per_post: number; usual_views: number; range_80: [number, number]; audit: string; to_check: string; wrong_if: string }
-export type Plan = { budget: number; spent: number; unspent: number; unspent_reason: string; rough_total_views: number; as_of: string; solver: string; gave_up: { creator: string; typical_views: number; why: string }[]; picks: Pick[]; creators: Record<string, Info>; why_not: Record<string, string>; trends: Record<string, Trend>; agents: Agent[]; resolution: { agreed: string[]; stance: string; conflicts: Conflict[] } }
+export type State = { budget: number | null; brand: string[]; avoid: string[]; exclude: string[]; include: string[]; max_creators?: number }
+export type Pick = { creator: string; posts: number; cost: number; typical_views_per_post: number; usual_views: number; range_80: [number, number]; audit: string; to_check: string; wrong_if: string; confidence?: string }
+export type Plan = { total_range?: [number, number]; limit_cost?: number; budget: number; spent: number; unspent: number; unspent_reason: string; rough_total_views: number; as_of: string; solver: string; gave_up: { creator: string; typical_views: number; why: string }[]; picks: Pick[]; creators: Record<string, Info>; why_not: Record<string, string>; trends: Record<string, Trend>; agents: Agent[]; resolution: { agreed: string[]; stance: string; conflicts: Conflict[] } }
 export type Health = { demo: boolean; model_ready: boolean; topics: string[]; notice: string }
 
 export async function api<T>(path: string, body?: unknown): Promise<T> {

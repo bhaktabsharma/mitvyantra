@@ -43,3 +43,8 @@ def test_chat(monkeypatch):
     assert both["budget"] == 800_000 and both["include"] == ["C005"]
     bad = respond("add C009", dict(STATE), planner)
     assert "Nothing changed" in bad["reply"] and bad["state"] == STATE
+
+
+def test_creator_limit():
+    plan = make_plan(creators(), 40000, max_creators=2)
+    assert len(plan["picks"]) <= 2 and plan["total_range"][0] <= plan["total_range"][1] and plan["picks"][0]["confidence"]

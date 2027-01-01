@@ -20,3 +20,4 @@ svg{width:100%;max-width:320px;height:auto}pre{overflow:auto}th{color:var(--mute
 .trio.trends{grid-template-columns:repeat(auto-fit,minmax(185px,1fr))}.examples button{font-size:.85rem;padding:5px 10px}
 table { border-collapse: collapse; width: 100%; }
 th, td { text-align: left; padding: 4px 8px; }
+.bar i{cursor:pointer}article.on{outline:2px solid var(--cyan)}

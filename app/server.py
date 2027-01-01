@@ -45,6 +45,7 @@ class State(BaseModel):
     avoid: list[Word] = Field([], max_length=20)
     exclude: list[Word] = Field([], max_length=200)
     include: list[Word] = Field([], max_length=20)
+    max_creators: int = Field(10, ge=1, le=50)
 
 class Message(BaseModel):
     message: str = Field(min_length=1, max_length=500)
@@ -69,7 +70,8 @@ def _plan(s, solve=run):
     if not brand:
         raise HTTPException(422, f"This data has too few posts about {', '.join(s['brand'])} to plan.")
     try:
-        plan = solve(posts, model, s["budget"], brand, s["avoid"], exclude=s["exclude"], include=s.get("include", []))
+        plan = solve(posts, model, s["budget"], brand, s["avoid"], exclude=s["exclude"], include=s.get("include", []),
+                     max_creators=s.get("max_creators", 10))
         return {**plan, "uncovered": [t for t in terms if t not in brand], "synthetic": is_synthetic(DATA), "notice": f"{EVALUATION} {SCOPE}"}
     except ValueError as error:
         raise HTTPException(422, str(error)) from error
@@ -127,6 +129,13 @@ async def guard(request, call_next):
         if blocked(client):
             return JSONResponse({"detail": "Too many requests. Wait a minute."}, 429)
     return await call_next(request)
+
+@app.middleware("http")
+async def security_headers(request, call_next):
+    response = await call_next(request)
+    response.headers.update({"X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer"})
+    return response
+
 
 @app.get("/api/evidence")
 def evidence():
