@@ -79,7 +79,7 @@ export default function PlanScreen({ health, onPlan }: { health?: Health; onPlan
   const open = (id: string) => { setFocus(id); document.getElementById(id)?.scrollIntoView({ block: 'center' }) }
   const keywords = topics.filter(t => !health?.topics.includes(t))
   const composer = <>
-    <label>{built ? 'Ask for a change, or ask why' : 'Your goal and total budget'}<textarea rows={3} maxLength={500} value={goal} onChange={e => setGoal(e.target.value)} /></label>
+    <label>{built ? 'Ask for a change, or ask why' : 'Your goal and total budget'}<textarea rows={plan || log.length ? 3 : 2} maxLength={500} value={goal} onChange={e => setGoal(e.target.value)} /></label>
     <button disabled={busy || !goal.trim()} onClick={() => send(goal)}>{busy ? 'Working…' : 'Send'}</button>
     {past.length > 0 && <button className="quiet" disabled={busy} onClick={undo}>Undo</button>}
     <p role="status">{message}</p>
@@ -120,12 +120,12 @@ export default function PlanScreen({ health, onPlan }: { health?: Health; onPlan
           <div className="bar">{picks.map(p => <button key={p.creator} aria-label={`Creator ${p.creator}, ₹${n(p.cost)}`} title={`Creator ${p.creator}: ₹${n(p.cost)}`} style={{ width: `${100 * p.cost / plan.budget}%` }} onClick={() => open(p.creator)} />)}</div>
           <p className="mute">₹{n(plan.unspent)} unspent{plan.unspent_reason && `: ${plan.unspent_reason}`}. Prices are simulated. Planned as of {plan.as_of}.{!!plan.limit_cost && ` The creator limit changes views by ${n(-plan.limit_cost)}.`}</p>
           {plan.solver !== 'optimal' && <p className="warn">The solver hit its time limit, so this may not be the best plan.</p>}
-          <div className="scroll"><table><thead><tr><th>Creator</th><th>Posts</th><th>Cost</th><th>Typical views</th><th>Confidence</th><th>Check</th></tr></thead>
+          <div className="scroll"><table className="picks"><thead><tr><th>Creator</th><th>Posts</th><th>Cost</th><th>Typical views</th><th>Confidence</th><th>Check</th></tr></thead>
             <tbody>{picks.map(p => <Fragment key={p.creator}>
               <tr id={p.creator} className={focus === p.creator ? 'on' : ''}>
                 <th scope="row"><button className="quiet" aria-expanded={focus === p.creator} onClick={() => setFocus(focus === p.creator ? '' : p.creator)}>Creator {p.creator}</button></th>
-                <td>{p.posts}</td><td>₹{n(p.cost)}</td><td>{n(p.typical_views_per_post)}</td><td>{p.confidence}</td>
-                <td>{CHECK[p.audit] ? <span className="warn">{CHECK[p.audit]}</span> : 'None found'}</td></tr>
+                <td data-label="Posts">{p.posts}</td><td data-label="Cost">₹{n(p.cost)}</td><td data-label="Typical views">{n(p.typical_views_per_post)}</td><td data-label="Confidence">{p.confidence}</td>
+                <td data-label="Check">{CHECK[p.audit] ? <span className="warn">{CHECK[p.audit]}</span> : 'None found'}</td></tr>
               {focus === p.creator && <tr><td className="why" colSpan={6}>Likely range {n(p.range_80[0])} to {n(p.range_80[1])} views per post (meant to hold 8 posts in 10); usual {n(p.usual_views)}. {p.to_check && `To check: ${p.to_check}. `}Wrong if {p.wrong_if}.<br />
                 <button className="quiet" disabled={busy} onClick={() => { send(`why ${p.creator}`); setTab('chat') }}>Why this creator?</button>
                 <button className="quiet" disabled={busy} onClick={() => remove(p.creator)}>Remove and rebuild</button></td></tr>}
@@ -135,8 +135,8 @@ export default function PlanScreen({ health, onPlan }: { health?: Health; onPlan
             <button disabled={busy || stale} onClick={() => { setConfirming(''); approve() }}>Confirm approval</button><button className="quiet" onClick={() => setConfirming('')}>Cancel</button>
           </div> : <div className="approve">
             <button disabled={busy || stale || locked || !picks.length} onClick={() => setConfirming(key(built!))}>{locked ? `Approved ${approved!.at}` : 'Approve plan'}</button>
-            <button className="quiet" disabled={stale} onClick={() => save(`mitvyantra-plan${demo}.json`, plan)}>Download JSON</button>
-            <button className="quiet" disabled={stale} onClick={() => download(`mitvyantra-plan${demo}.csv`, toCsv(plan, !!health?.demo))}>Download CSV</button>
+            <button className="quiet" disabled={stale} onClick={() => save(`mitvyantra-plan${demo}.json`, plan)} aria-label="Download JSON">JSON ↓</button>
+            <button className="quiet" disabled={stale} onClick={() => download(`mitvyantra-plan${demo}.csv`, toCsv(plan, !!health?.demo))} aria-label="Download CSV">CSV ↓</button>
           </div>}
           {built && <Scenarios key={key(built)} state={built} disabled={busy || stale} onUse={b => { setBudget(String(b)); build({ ...state, budget: b }) }} />}
           {plan.gave_up.length > 0 && <h3>Left out</h3>}

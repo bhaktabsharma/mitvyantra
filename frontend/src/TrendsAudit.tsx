@@ -5,8 +5,8 @@ function Spark({ t }: { t: Trend }) {
   const y = (v: number) => 58 - 54 * v / max
   const x = (t.history.length - 1) * 8 + 24
   return <svg viewBox="0 0 240 62" role="img" aria-label={`Weekly share for ${t.history.length} weeks, then forecast ${pct(t.forecast)}`}>
-    <polyline points={t.history.map((v, i) => `${i * 8},${y(v)}`).join(' ')} fill="none" stroke="var(--violet)" strokeWidth="2" />
-    <line x1={x} x2={x} y1={y(t.range[0])} y2={y(t.range[1])} stroke="var(--cyan)" strokeWidth="4" />
+    <polyline points={t.history.map((v, i) => `${i * 8},${y(v)}`).join(' ')} fill="none" stroke="var(--teal)" strokeWidth="2" />
+    <line x1={x} x2={x} y1={y(t.range[0])} y2={y(t.range[1])} stroke="var(--g2)" strokeWidth="4" />
     <circle cx={x} cy={y(t.forecast)} r="3.5" fill="var(--ink)" />
   </svg>
 }
