@@ -1,10 +1,12 @@
 """Turn the manager's words into plan settings. Figures never come from the language model."""
+import json
 import logging
 import os
 import re
 import time
 from fastapi import HTTPException
 from app.intent import PROMPT, Intent
+from app.reply import PROMPT as REPLY_PROMPT, render
 from ml.agents import TOPICS
 
 UNITS = {"lakh": 1e5, "lakhs": 1e5, "lac": 1e5, "lacs": 1e5, "l": 1e5,
@@ -107,9 +109,8 @@ def parse(text):
 
 llm_calls = {}  # date -> count
 
-def understand(text):
-    """Rules by default; a language model improves intent and topics when a key is set."""
-    base = parse(text)
+def take_call():
+    """Count one language model call against the daily cap."""
     today = time.strftime("%Y-%m-%d")
     try:
         cap = int(os.environ.get("LLM_DAILY_CAP", "200"))
@@ -117,15 +118,35 @@ def understand(text):
         logging.warning("LLM_DAILY_CAP is not a number; the language model is off")
         cap = 0
     if not os.environ.get("ANTHROPIC_API_KEY") or llm_calls.get(today, 0) >= cap:
-        return base, "rules"
+        return False
     llm_calls[today] = llm_calls.get(today, 0) + 1
+    return True
+
+def ask_model(system, content):
+    import anthropic
+    reply = anthropic.Anthropic(timeout=15).messages.create(
+        model=os.environ.get("LLM_MODEL", "claude-haiku-5-5"), max_tokens=1000, system=system,
+        messages=[{"role": "user", "content": content}])
+    return "".join(b.text for b in reply.content if b.type == "text")
+
+def phrase(message, draft, facts, ids):
+    """The model's wording of the draft, or None to keep the template."""
+    if not take_call():
+        return None
     try:
-        import anthropic
-        reply = anthropic.Anthropic(timeout=15).messages.create(
-            model=os.environ.get("LLM_MODEL", "claude-haiku-5-5"), max_tokens=1000,
-            system=PROMPT,
-            messages=[{"role": "user", "content": text}])
-        raw = "".join(b.text for b in reply.content if b.type == "text")
+        text = ask_model(REPLY_PROMPT, json.dumps({"manager": message, "draft": draft, "facts": facts}))
+        return render(text.strip(), facts, ids)
+    except Exception as error:
+        logging.warning("Reply model unavailable: %s", type(error).__name__)
+        return None
+
+def understand(text):
+    """Rules by default; a language model improves intent and topics when a key is set."""
+    base = parse(text)
+    if not take_call():
+        return base, "rules"
+    try:
+        raw = ask_model(PROMPT, text)
         out = Intent.model_validate_json(raw[raw.find("{"):raw.rfind("}") + 1])
         if out.action:
             base["action"] = out.action if base["creator"] else "update"
@@ -186,10 +207,15 @@ def respond(message, state, planner):
             lead = (f"{who} is in the plan: {pick['posts']} post(s) for {inr(pick['cost'])}."
                     if pick else f"{who} is not in the plan: {previous['why_not'][who]}.")
             low, high = card["range_80"]
-            return answer(f"{lead} Typical views per post {card['typical_views']:,} (80% range "
-                          f"{low:,} to {high:,}), against a usual {card['usual_views']:,}. "
-                          f"Simulated price {inr(card['price'])}. Audit: {card['audit']}."
-                          + ("" if pick else " " + what_if(who, old, previous, planner)), previous)
+            figures = {"typical": f"{card['typical_views']:,}", "low": f"{low:,}", "high": f"{high:,}",
+                       "usual": f"{card['usual_views']:,}", "price": inr(card["price"])}
+            if pick:
+                figures.update(posts=str(pick["posts"]), cost=inr(pick["cost"]))
+            facts = {f"{who}.{k}": v for k, v in figures.items()} | {"range_level": "80%"}
+            draft = (f"{lead} Typical views per post {figures['typical']} (80% range {figures['low']} to {figures['high']}), "
+                     f"against a usual {figures['usual']}. Simulated price {figures['price']}. Audit: {card['audit']}.")
+            forced = "" if pick else " " + what_if(who, old, previous, planner)
+            return answer((phrase(message, draft, facts, {who}) or draft) + forced, previous)
         new["exclude"] = sorted(set(old["exclude"]) | {who})
         new["include"] = [x for x in old.get("include", []) if x != who]
     else:
@@ -240,7 +266,7 @@ def respond(message, state, planner):
         new.clear()
         new.update(old)
         return answer(f"{error.detail} Nothing changed.", previous)
-    text = f"Plan uses {inr(plan['spent'])} of {inr(plan['budget'])}."
+    lead, text = f"Plan uses {inr(plan['spent'])} of {inr(plan['budget'])}.", ""
     if plan.get("solver") == "time limit":
         text += " The solver hit its time limit, so this may not be the best plan."
     uncovered = plan.get("uncovered", [])
@@ -253,10 +279,14 @@ def respond(message, state, planner):
         text += f" Kept in at your request: {', '.join(new['include'])}."
     if new["avoid"]:
         text += f" Avoiding: {', '.join(new['avoid'])}."
+    facts = {"spent": inr(plan["spent"]), "budget": inr(plan["budget"])}
+    diff, ids = "", {x["creator"] for x in plan["picks"]}
     if previous:
         before = {x["creator"] for x in previous["picks"]}
         after = {x["creator"] for x in plan["picks"]}
-        change = plan["rough_total_views"] - previous["rough_total_views"]
-        text += (f" Added: {', '.join(sorted(after - before)) or 'none'}. Given up: "
-                 f"{', '.join(sorted(before - after)) or 'none'}. Change in rough total views: {change:+,}.")
-    return answer(text, plan)
+        facts |= {"added": ", ".join(sorted(after - before)) or "none", "dropped": ", ".join(sorted(before - after)) or "none",
+                  "views_change": f"{plan['rough_total_views'] - previous['rough_total_views']:+,}"}
+        diff = f" Added: {facts['added']}. Given up: {facts['dropped']}. Change in rough total views: {facts['views_change']}."
+        ids |= before
+    written = phrase(message, lead + diff, facts, ids)
+    return answer(lead + text + diff if written is None else written + text, plan)  # warnings stay word for word
