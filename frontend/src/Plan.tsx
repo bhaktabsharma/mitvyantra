@@ -2,6 +2,7 @@ import { Fragment, useEffect, useState } from 'react'
 import { api, Health, n, Plan, problem, save, State, terms, Version } from './api'
 import { compare, isUndo } from './compare'
 import { download, toCsv } from './export'
+import Reasoning from './Reasoning'
 import Stats from './Visuals'
 import Scenarios from './Scenarios'
 
@@ -139,6 +140,7 @@ export default function PlanScreen({ health, onPlan }: { health?: Health; onPlan
             <button className="quiet" disabled={stale} onClick={() => download(`mitvyantra-plan${demo}.csv`, toCsv(plan, !!health?.demo))} aria-label="Download CSV">CSV ↓</button>
           </div>}
           {built && <Scenarios key={key(built)} state={built} disabled={busy || stale} onUse={b => { setBudget(String(b)); build({ ...state, budget: b }) }} />}
+          <Reasoning plan={plan} />
           {plan.gave_up.length > 0 && <h3>Left out</h3>}
           {plan.gave_up.map(g => <p className="mute" key={g.creator}>Creator {g.creator}: {n(g.typical_views)} typical views, {g.why}. <button className="quiet" disabled={busy} onClick={() => { send(`why not ${g.creator}`); setTab('chat') }}>Why not?</button></p>)}
           {past.length > 0 && <h3>Earlier versions</h3>}

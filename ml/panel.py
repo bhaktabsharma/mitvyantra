@@ -8,6 +8,14 @@ def agent(name, seconds, inputs, findings, evidence, uncertainty, warnings, limi
     return {"agent": name, "status": status, "seconds": round(float(seconds), 3), "inputs": inputs, "findings": findings,
             "evidence": evidence, "uncertainty": uncertainty, "warnings": warnings, "limitations": limitations}
 
+def effect(name, without, c, plan, other, views=True):
+    """How the picks differ when one agent's input is removed."""
+    now, alt = ({x["creator"]: x["posts"] for x in p["picks"]} for p in (plan, other))
+    changed = sorted(n for n in set(now) | set(alt) if now.get(n, 0) != alt.get(n, 0))
+    return {"agent": name, "without": without,
+            "changed": [{"creator": n, "with": now.get(n, 0), "without": alt.get(n, 0)} for n in changed],
+            "views": int(sum(int(c.pred[n]) * (now.get(n, 0) - alt.get(n, 0)) for n in changed)) if views else None}
+
 def panel(c, trends, plan, unflagged, avoid, posts_read, seconds):
     top, flagged = c.nlargest(5, "pred"), c[c.status != CLEAN]
     items = trends.items()
@@ -41,18 +49,23 @@ def panel(c, trends, plan, unflagged, avoid, posts_read, seconds):
     for n, r in top.iterrows():
         against = []
         if r.avoid:
-            against.append(("Campaign Auditor", "uses a term to avoid", "Hard rule: excluded whatever the prediction."))
+            against.append(("Campaign Auditor", "uses a term to avoid", "Hard rule: excluded whatever the prediction.",
+                            "you stop avoiding that term."))
         elif r.fit < 0.1:
-            against.append(("Campaign Auditor", "little on the brand's topics", "Hard rule: excluded whatever the prediction."))
+            against.append(("Campaign Auditor", "little on the brand's topics", "Hard rule: excluded whatever the prediction.",
+                            "more of their recent posts cover your topics."))
         elif r.status != CLEAN:
-            against.append(("Campaign Auditor", r.notes or r.status, "Not proof, so: low estimate, one post, at most 15% of budget."))
+            against.append(("Campaign Auditor", r.notes or r.status, "Not proof, so: low estimate, one post, at most 15% of budget.",
+                            "newer posts no longer raise the flag."))
         if r.get("abstain", False):
-            against.append(("Influencer Intel", "its own range is very wide", "Counted at the low estimate, one post, at most 15% of budget."))
+            against.append(("Influencer Intel", "its own range is very wide", "Counted at the low estimate, one post, at most 15% of budget.",
+                            "a steadier posting history narrows the range."))
         if falling(n):
-            against.append(("Trend Scout", f"{r.topic} share forecast to fall", "Value lowered by the fall, at most 20%."))
+            against.append(("Trend Scout", f"{r.topic} share forecast to fall", "Value lowered by the fall, at most 20%.",
+                            "the forecast stops falling."))
         if against:
             conflicts.append({"creator": n, "for": f"Influencer Intel: {int(r.pred):,} predicted views",
-                              "against": [dict(zip(("agent", "says", "rule"), a)) for a in against],
+                              "against": [dict(zip(("agent", "says", "rule", "would_change"), a)) for a in against],
                               "posts": now.get(n, 0), "posts_without_flags": free.get(n, 0)})
     return {"agents": agents, "resolution": {
         "agreed": [n for n in now if c.status[n] == CLEAN and not falling(n)], "conflicts": conflicts,

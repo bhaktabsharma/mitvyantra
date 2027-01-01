@@ -1,6 +1,6 @@
 export type State = { budget: number | null; brand: string[]; avoid: string[]; exclude: string[]; include: string[]; max_creators?: number }
 export type Pick = { creator: string; posts: number; cost: number; typical_views_per_post: number; usual_views: number; range_80: [number, number]; audit: string; to_check: string; wrong_if: string; confidence?: string }
-export type Plan = { total_range?: [number, number]; limit_cost?: number; budget: number; spent: number; unspent: number; unspent_reason: string; rough_total_views: number; as_of: string; solver: string; gave_up: { creator: string; typical_views: number; why: string }[]; picks: Pick[]; creators: Record<string, Info>; why_not: Record<string, string>; trends: Record<string, Trend>; agents: Agent[]; resolution: { agreed: string[]; stance: string; conflicts: Conflict[] } }
+export type Plan = { effects?: { agent: string; without: string; changed: { creator: string; with: number; without: number }[]; views: number | null }[]; total_range?: [number, number]; limit_cost?: number; budget: number; spent: number; unspent: number; unspent_reason: string; rough_total_views: number; as_of: string; solver: string; gave_up: { creator: string; typical_views: number; why: string }[]; picks: Pick[]; creators: Record<string, Info>; why_not: Record<string, string>; trends: Record<string, Trend>; agents: Agent[]; resolution: { agreed: string[]; stance: string; conflicts: Conflict[] } }
 export type Health = { demo: boolean; model_ready: boolean; topics: string[]; notice: string }
 
 export async function api<T>(path: string, body?: unknown): Promise<T> {
@@ -25,7 +25,7 @@ export type Creator = Info & { creator: string; predicted_views: number; posts: 
 export const roster = (p: Plan): Creator[] => Object.entries(p.creators).map(([creator, c]) => ({
   ...c, creator, predicted_views: c.typical_views, posts: p.picks.find(x => x.creator === creator)?.posts ?? 0, why_not: p.why_not[creator] ?? '' }))
 export type Agent = { agent: string; status: string; seconds: number; inputs: string[]; findings: string[]; evidence: string[]; uncertainty: string[]; warnings: string[]; limitations: string[] }
-export type Conflict = { creator: string; for: string; against: { agent: string; says: string; rule: string }[]; posts: number; posts_without_flags: number }
+export type Conflict = { creator: string; for: string; against: { agent: string; says: string; rule: string; would_change?: string }[]; posts: number; posts_without_flags: number }
 export type SortKey = 'predicted_views' | 'usual_views' | 'topic_fit'
 export const rank = (list: Creator[], by: SortKey, query: string) =>
   list.filter(c => c.creator.toLowerCase().includes(query.trim().toLowerCase())).sort((a, b) => b[by] - a[by])

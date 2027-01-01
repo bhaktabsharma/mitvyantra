@@ -7,7 +7,7 @@ import numpy as np
 import pandas as pd
 from scipy.optimize import Bounds, LinearConstraint, milp
 from ml.agents import TOPICS, audit, trend_scout
-from ml.panel import CLEAN, panel
+from ml.panel import CLEAN, panel, effect
 from ml.train import features
 
 def next_posts(posts, model, as_of):
@@ -204,8 +204,14 @@ def run(posts, model, budget=1_000_000, brand=("skincare", "sunscreen"), avoid=(
     free = make_plan(c, budget, include=include, max_creators=len(c))
     plan["limit_cost"] = free["rough_total_views"] - plan["rough_total_views"]
     unflagged = make_plan(c.assign(status=CLEAN), budget, include=include, max_creators=max_creators)  # what-if, only to show the audit's effect
+    rules = {"include": include, "max_creators": max_creators}
+    effects = [
+        effect("Influencer Intel", "the model's prediction (usual views instead)", c, plan,
+               make_plan(c.assign(pred=c.usual), budget, **rules), views=False),  # its views would only score itself
+        effect("Trend Scout", "the topic trend", c, plan, make_plan(c.assign(growth=0.0), budget, **rules)),
+        effect("Campaign Auditor", "the audit flags", c, plan, unflagged)]
     read = int((pd.to_datetime(posts.upload_date) < as_of).sum())
-    return {"as_of": str(as_of.date()), **plan, "trends": trends,
+    return {"as_of": str(as_of.date()), **plan, "trends": trends, "effects": effects,
             **panel(c, trends, plan, unflagged, avoid, read, seconds)}
 
 def main():
