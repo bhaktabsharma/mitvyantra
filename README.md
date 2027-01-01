@@ -211,3 +211,8 @@ If you find **Mitvyantra AI** useful, consider buying me a coffee!
 - GitHub: [@bhaktabsharma](https://github.com/bhaktabsharma)
 - Portfolio: [bhaktabsharma.github.io/Portfolio](https://bhaktabsharma.github.io/Portfolio/)
 - LinkedIn: [linkedin.com/in/bhaktabsharma](https://www.linkedin.com/in/bhaktabsharma/)
+
+## Reproduce `results/`
+
+Put `df_channels_en.tsv.gz`, `yt_metadata_en.jsonl.gz` and `df_timeseries_en.tsv.gz` in `data/raw/`, set the ingest salt, then run `python -m ml.results`.
+Use the same salt and `--categories` / `--n-channels` to repeat a run. The language model baseline runs only when `ANTHROPIC_API_KEY` is set, and its numbers can differ between runs.

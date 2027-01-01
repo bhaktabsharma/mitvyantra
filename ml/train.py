@@ -13,6 +13,7 @@ from sklearn.linear_model import Ridge
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 from ml.disclosures import EVALUATION
+from ml.stats import creator_bootstrap
 
 FORMATS = {"tutorial": r"tutorial|how to|diy", "review": r"review|tested|first impression",
            "routine": r"routine|get ready|grwm", "haul": r"haul|unboxing"}
@@ -124,6 +125,9 @@ def train(posts, outdir):
                       for f in np.unique(te.fmt) for m in [te.fmt.to_numpy() == f]},
         "llm_baseline": "not run", "disclosure": EVALUATION,
         "synthetic": "synthetic" in posts}
+    report["mae_difference_95ci"] = {
+        name: creator_bootstrap(te.creator.to_numpy(), np.abs(y - pred), np.abs(y - base))
+        for name, base in (("recent_average", recent), ("recent_median", np.zeros_like(y)))}
     report.update(diagnostics(y, pred, inside, te.n_history.to_numpy()))
     wide = (hi - lo) > max_width
     report["abstention"] = {"active": active, "share_of_test": float(wide.mean()),
