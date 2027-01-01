@@ -1,9 +1,9 @@
 """Turn the manager's words into plan settings. Figures never come from the language model."""
-import json
 import logging
 import os
 import re
 import time
+from app.intent import PROMPT, Intent
 from ml.agents import TOPICS
 
 UNITS = {"lakh": 1e5, "lakhs": 1e5, "lac": 1e5, "lacs": 1e5, "l": 1e5,
@@ -15,29 +15,39 @@ STOP = ("cut|remove|drop|set|budget|keep|make|use|add|why|exclude|increase|reduc
 SEP = r"(?:\s*,\s*(?:(?:and|or)\s+)?|\s+(?:and|or)\s+|\s*&\s*)"
 AVOID = rf"\bavoid\s+{FILLER}*(\w[\w-]*(?:{SEP}{FILLER}*+(?!(?:{STOP})\b)(?!\d)\w[\w-]*)*)"
 HELP = 'Try "Why not C003?", "Remove C002", "Avoid giveaway" or "Cut the budget to ₹6,00,000".'
-DELTA = re.compile(r"\b(increase|raise|add|cut|reduce|lower|decrease|drop)\b[^.;\d₹]*?\bby\s+(₹|rs\.?|inr)?\s*"
-                   r"(\d[\d,]*(?:\.\d+)?)\s*(?:(lakhs?|lacs?|crores?|cr|l|k|percent)(?![a-z])|(%))?", re.I)
+AMT = (r"(?:(?P<cur>₹|\brs\.?|\binr)\s*)?(?<!c)(?<![\d,])(?P<num>\d[\d,]*(?:\.\d+)?)"
+       r"(?:\s*(?P<unit>lakhs?|lacs?|crores?|cr|l|k|percent)(?![a-z])|\s*(?P<pct>%))?")
+CHANGES = [re.compile(p, re.I) for p in (
+    rf"\b(?P<word>increase|raise|add|cut|reduce|lower|decrease|drop)\b[^.;\d₹]*?\bby\s+{AMT}",
+    rf"\b(?P<word>add)\s+(?:another\s+|an extra\s+)?{AMT}",
+    rf"{AMT}\s+(?P<word>more|extra|less)\b",
+    rf"\b(?P<word>cut|take|remove|reduce)\s+{AMT}\s+(?:from|off)\b")]
+VAGUE = re.compile(rf"\b(?:increase|raise|cut|reduce|lower|decrease)\b(?:\s+(?:the|our|my))?(?:\s+(?:budget|spend))?\s+{AMT}", re.I)
 NO = r"(?:\bno|\bnot|\bwithout|\bskip|\bdon'?t (?:include|want|use)|\bdo not (?:include|want|use)|(?<!don't )(?<!do not )\b(?:exclude|remove|drop))"
-CANNOT = ((r"subscribers?\b|\bsubs\b|followers?\b", "I cannot filter by creator size yet."),
-          (r"\bengagement\b", "I only predict views, not engagement, yet."),
-          (r"\badd\s+(?:creator\s+)?c\d{3}", "I cannot force a creator in yet. Ask Why not with the ID."))
+CANNOT = {"creator_size": (r"subscribers?\b|\bsubs\b|followers?\b", "I cannot filter by creator size yet."),
+          "engagement": (r"\bengagement\b", "I only predict views, not engagement, yet."),
+          "add_creator": (r"\badd\s+(?:creator\s+)?c\d{3}", "I cannot force a creator in yet. Ask Why not with the ID.")}
 NEW_PRODUCT = r"\b(?:we(?: are|'re)?|i am|i'm)\s+(?:now\s+)?(?:selling|sell|launching|launch|promoting)\b"
 
 def budget_change(text, budget):
-    """(matched, new budget) for 'cut by 2 lakh' or 'raise the budget by 20%'."""
-    m = DELTA.search(text)
-    if not m:
-        return False, None
-    verb, currency, number, unit, percent = m.groups()
-    unit = (percent or unit or "").lower()
+    """(matched, new budget, question) for changes such as 'add 1 lakh' or 'cut by 20%'."""
     named = re.search(r"\b(budget|spend)", text, re.I)
-    if not (named or currency or unit.startswith(("la", "cr"))):
-        return False, None
-    if budget is None:
-        return True, None
-    amount = float(number.replace(",", ""))
-    amount = budget * amount / 100 if unit in ("%", "percent") else amount * UNITS.get(unit, 1)
-    return True, float(round(budget + amount if verb.lower() in ("increase", "raise", "add") else budget - amount))
+    for pattern in (*CHANGES, VAGUE):
+        m = pattern.search(text)
+        if not m:
+            continue
+        unit = (m["unit"] or m["pct"] or "").lower()
+        if not (named or m["cur"] or unit.startswith(("la", "cr"))):
+            continue
+        if pattern is VAGUE:
+            return True, budget, "Change the budget to that amount, or by that amount? Say it again with to or by."
+        if budget is None:
+            return True, None, None
+        amount = float(m["num"].replace(",", ""))
+        amount = budget * amount / 100 if unit in ("%", "percent") else amount * UNITS.get(unit, 1)
+        sign = 1 if m["word"].lower() in ("increase", "raise", "add", "more", "extra") else -1
+        return True, float(round(budget + sign * amount)), None
+    return False, None, None
 
 def money(text):
     budget = "budget" in text.lower()
@@ -82,7 +92,10 @@ def parse(text):
         action = "why"
     elif ids and re.search(r"\b(remove|drop|exclude)\b", t):
         action = "remove"
-    return {"action": action, "topics": topics, "creator": ids[0].upper() if ids else None,
+    unsupported = [k for k, (pattern, _) in CANNOT.items() if re.search(pattern, t)]
+    if not topics and re.search(NEW_PRODUCT, t):
+        unsupported.append("product")
+    return {"unsupported": unsupported, "action": action, "topics": topics, "creator": ids[0].upper() if ids else None,
             "avoid": avoid, "dropped": dropped}
 
 llm_calls = {}  # date -> count
@@ -103,19 +116,15 @@ def understand(text):
         import anthropic
         reply = anthropic.Anthropic(timeout=15).messages.create(
             model=os.environ.get("LLM_MODEL", "claude-haiku-5-5"), max_tokens=1000,
-            system='Return only JSON: {"action":"why|remove|update","topics":[],"avoid":[],'
-                   f'"creator":null}}. topics may only be from {list(TOPICS)}; include topics '
-                   "the product and audience imply. avoid holds single words. No numbers.",
+            system=PROMPT,
             messages=[{"role": "user", "content": text}])
         raw = "".join(b.text for b in reply.content if b.type == "text")
-        out = json.loads(raw[raw.find("{"):raw.rfind("}") + 1])
-        if out.get("action") in ("why", "remove", "update"):
-            base["action"] = out["action"] if base["creator"] else "update"
-        base["topics"] = [t for t in out.get("topics", []) if t in TOPICS] or base["topics"]
-        extra = out.get("avoid") or []
-        extra = extra.split(",") if isinstance(extra, str) else extra
-        extra = [w.strip().lower() for w in extra if isinstance(w, str)] if isinstance(extra, list) else []
-        base["avoid"] = sorted(set(base["avoid"]) | {w for w in extra if re.fullmatch(r"\w[\w -]{0,39}", w)})
+        out = Intent.model_validate_json(raw[raw.find("{"):raw.rfind("}") + 1])
+        if out.action:
+            base["action"] = out.action if base["creator"] else "update"
+        base["topics"] = out.topics or base["topics"]
+        for key in ("dropped", "avoid", "unsupported"):
+            base[key] = sorted(set(base[key]) | set(getattr(out, key)))
         return base, "language model"
     except Exception as error:
         logging.warning("Language model unavailable: %s", type(error).__name__)
@@ -128,7 +137,7 @@ def respond(message, state, planner):
     ready = bool(old["budget"] and old["brand"])
     previous = planner(old) if ready else None
 
-    notes = "".join(f" {note}" for pattern, note in CANNOT if re.search(pattern, message, re.I))
+    notes = "".join(f" {CANNOT[k][1]}" for k in p["unsupported"] if k in CANNOT)
 
     def answer(reply, plan=None):
         return {"reply": reply + notes, "state": new, "plan": plan, "understood_by": by}
@@ -155,13 +164,16 @@ def respond(message, state, planner):
                           f"Simulated price {inr(card['price'])}. Audit: {card['audit']}.", previous)
         new["exclude"] = sorted(set(old["exclude"]) | {who})
     else:
-        relative, changed = budget_change(message, old["budget"])
+        relative, changed, question = budget_change(message, old["budget"])
+        if question:
+            return answer(question, previous)
         new["budget"] = changed if relative else money(message) or old["budget"]
         brand = [b for b in (p["topics"] or old["brand"]) if b not in p["dropped"]]
-        if old["brand"] and not p["topics"] and re.search(NEW_PRODUCT, message, re.I):
+        if "product" in p["unsupported"]:
             new["brand"] = []
-            return {**answer(f"I cannot plan for that product: this version only matches {', '.join(TOPICS)}. "
-                             "I cleared the old plan so it is not approved by mistake."), "clear": True}
+            cleared = " I cleared the old plan so it is not approved by mistake." if previous else ""
+            return {**answer(f"I cannot plan for that product: this version only matches {', '.join(TOPICS)}.{cleared}"),
+                    "clear": True}
         if p["dropped"] and not brand:
             notes += " That would leave no topic, so I kept the current ones."
         elif p["dropped"] and brand == old["brand"]:

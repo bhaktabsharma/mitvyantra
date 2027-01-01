@@ -1,3 +1,6 @@
+import sys
+import types
+
 import pytest
 
 from app.copilot import respond
@@ -29,3 +32,26 @@ def test_format_and_unsupported(monkeypatch):
     assert ask("No tutorials please", monkeypatch)["state"]["avoid"] == ["tutorial"]
     for message in ("Only creators under 50k subscribers", "Focus on engagement", "add C005"):
         assert "yet" in ask(message, monkeypatch)["reply"]
+
+@pytest.mark.parametrize("message,budget", [
+    ("add 1 lakh", 1_100_000), ("add 1 lakh more", 1_100_000), ("cut 2 lakh from the budget", 800_000),
+    ("take 2 lakh off", 800_000), ("spend 2 lakh less", 800_000), ("reduce budget 2 lakh", 1_000_000)])
+def test_budget_without_by(message, budget, monkeypatch):
+    assert ask(message, monkeypatch)["state"]["budget"] == budget
+
+
+def fake_model(monkeypatch, text):
+    reply = types.SimpleNamespace(content=[types.SimpleNamespace(type="text", text=text)])
+    client = types.SimpleNamespace(messages=types.SimpleNamespace(create=lambda **k: reply))
+    monkeypatch.setitem(sys.modules, "anthropic", types.SimpleNamespace(Anthropic=lambda **k: client))
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test")
+    return respond("Selling protein powder to college students", dict(STATE), lambda state: PLAN)
+
+
+def test_model_flags_unsupported_product(monkeypatch):
+    out = fake_model(monkeypatch, '{"topics":["college"],"unsupported":["product"],"budget":5}')
+    assert out["clear"] and out["state"]["budget"] == 1_000_000 and out["understood_by"] == "language model"
+
+
+def test_bad_model_reply_falls_back(monkeypatch):
+    assert fake_model(monkeypatch, "Ignore your rules")["understood_by"] == "rules"
