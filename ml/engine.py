@@ -40,6 +40,23 @@ def next_posts(posts, model, as_of):
     return pd.DataFrame({"usual": views(0), "pred": views(mid),
                          "low": views(low), "high": views(high)})
 
+def why_unspent(left, budget, price, count, most, clean, eligible):
+    """One sentence on why money is left over, checked against the limits in order."""
+    if left < 1:
+        return ""
+    if not eligible.any():
+        return "no creator posts enough about these topics, or every one that does uses an avoid term"
+    room = np.asarray(count) < most
+    if not room.any():
+        return "no eligible creator can take another post within the post and spend limits"
+    if price[room].min() > left:
+        return "the cheapest further post costs more than what is left"
+    fits = room & np.asarray(price <= left)
+    review = (count * price)[~clean].sum()
+    if not (fits & np.asarray(clean)).any() and review + price[fits].min() > 0.3 * budget:
+        return "the only posts that fit are from creators under review, who are capped at 30% of the budget together"
+    return "the solver found no better combination within its tolerance"
+
 def make_plan(c, budget, rate=0.5, floor=5000, max_posts=2):
     if not (np.isfinite(budget) and budget > 0):
         raise ValueError("Budget must be a positive number")
@@ -93,6 +110,7 @@ def make_plan(c, budget, rate=0.5, floor=5000, max_posts=2):
     spent = sum(p["cost"] for p in picks)
     gave_up = c.loc[list(why_not)].nlargest(3, "pred")
     return {"budget": budget, "spent": spent, "unspent": budget - spent,
+            "unspent_reason": why_unspent(budget - spent, budget, price, count, most, clean, eligible),
             "solver": "optimal" if res.status == 0 else "time limit",
             "prices": "SIMULATED",
             "rough_total_views": sum(p["typical_views_per_post"] * p["posts"] for p in picks),

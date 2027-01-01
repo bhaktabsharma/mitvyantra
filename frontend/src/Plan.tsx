@@ -53,7 +53,7 @@ export default function PlanScreen({ health, onPlan }: { health?: Health; onPlan
       <section className="glass">
         <h1>Plan a campaign</h1>
         <label>Describe your goal or ask for a change<textarea rows={3} maxLength={500} value={goal} onChange={e => setGoal(e.target.value)} /></label>
-        {EXAMPLES.map(x => <button className="quiet" key={x} onClick={() => setGoal(x)}>{x}</button>)}
+        <div className="examples"><span className="mute">Try an example: </span>{EXAMPLES.map(x => <button className="quiet" key={x} onClick={() => setGoal(x)}>{x}</button>)}</div>
         <button disabled={busy || !goal.trim()} onClick={() => send(goal)}>Send</button>
         <ul aria-live="polite">{log.map((l, i) => <li key={i}><b>You:</b> {l.you}<br />{l.reply}</li>)}</ul>
         <fieldset><legend>Topics</legend>{health?.topics.map(t => <label className="topic" key={t}>
@@ -69,7 +69,8 @@ export default function PlanScreen({ health, onPlan }: { health?: Health; onPlan
           {stale && <p className="warn">Settings changed. Build the plan again.</p>}
           <h2>₹{n(plan.spent)} of ₹{n(plan.budget)} allocated</h2>
           <div className="bar">{plan.picks.map(p => <i key={p.creator} title={`${p.creator}: ₹${n(p.cost)}`} style={{ width: `${100 * p.cost / plan.budget}%` }} />)}</div>
-          <p className="mute">₹{n(plan.unspent)} unspent. About {n(plan.rough_total_views)} views, a rough total and not a guarantee. Planned as of {plan.as_of}; prices are simulated.</p>
+          <p className="mute">₹{n(plan.unspent)} unspent{plan.unspent_reason && `: ${plan.unspent_reason}`}. About {n(plan.rough_total_views)} views, a rough total and not a guarantee. Planned as of {plan.as_of}; prices are simulated.</p>
+          {!plan.picks.length && <p className="warn">No creator could be funded: {plan.unspent_reason}. Change the topics, budget or avoid terms.</p>}
           {plan.solver !== 'optimal' && <p className="warn">The solver hit its time limit, so this may not be the best plan.</p>}
           {plan.picks.map(p => <article className="glass" key={p.creator}>
             <h3>{p.creator}: {p.posts} post(s), ₹{n(p.cost)}</h3>

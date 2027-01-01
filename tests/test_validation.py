@@ -73,3 +73,7 @@ def test_diagnostics_count_every_test_post(tmp_path):
 def test_wide_ranges_are_capped():
     picks = make_plan(candidates().assign(abstain=True), 1e5)["picks"]
     assert all(p["posts"] == 1 and p["cost"] <= 15_000 for p in picks) and sum(p["cost"] for p in picks) <= 30_000
+
+def test_unspent_money_is_explained():
+    assert "topics" in make_plan(candidates().assign(fit=0.0), 1e5)["unspent_reason"]
+    assert "limits" in make_plan(candidates(), 1000)["unspent_reason"]

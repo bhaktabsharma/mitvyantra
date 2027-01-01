@@ -18,7 +18,7 @@ export default function TrendsAudit({ plan }: { plan: Plan }) {
     <h1>Trends</h1>
     <p className="mute">Each topic’s share of posts, not audience demand. The dot is the four-week forecast and the bar its range.</p>
     {trends.length === 0 && <p>Not enough history to forecast.</p>}
-    <div className="trio">{trends.map(([topic, t]) => <article className="glass" key={topic}>
+    <div className="trio trends">{trends.map(([topic, t]) => t.posts === 0 ? <article className="glass" key={topic}><h3>{topic}</h3><p className="mute">No posts on this topic, so there is nothing to forecast.</p></article> : <article className="glass" key={topic}>
       <h3>{topic}</h3><Spark t={t} />
       <p>Now {pct(t.now)}, forecast {pct(t.forecast)} (range {pct(t.range[0])} to {pct(t.range[1])}).</p>
       <p className={t.beats_no_change ? 'mute' : 'warn'}>{t.beats_no_change ? 'Trend used: it beat “no change” in earlier windows.' : 'No trend used: it did not beat “no change” in earlier windows.'}</p>
