@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
 import { api, Health, n, Plan, problem, save, State, terms, Version } from './api'
+import { compare, isUndo } from './compare'
 import Scenarios from './Scenarios'
 
 const key = (s: State) => JSON.stringify([s.budget, s.brand, s.avoid, s.exclude, s.include])
 const EXAMPLES = ['We want college students to notice our new sunscreen.', 'Launch a haircare range with ₹10 lakh, avoid giveaway.']
 
-export default function PlanScreen({ health, onPlan }: { health?: Health; onPlan: (p: Plan) => void }) {
+export default function PlanScreen({ health, onPlan }: { health?: Health; onPlan: (p?: Plan) => void }) {
   const [goal, setGoal] = useState('')
   const [topics, setTopics] = useState<string[]>([])
   const [budget, setBudget] = useState('')
@@ -16,10 +17,11 @@ export default function PlanScreen({ health, onPlan }: { health?: Health; onPlan
   const [built, setBuilt] = useState<State>()
   const [log, setLog] = useState<{ you: string; reply: string }[]>([])
   const [past, setPast] = useState<Version[]>([])
+  const [cmp, setCmp] = useState<number>()
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
 
-  useEffect(() => { if (plan) onPlan(plan) }, [plan, onPlan])
+  useEffect(() => { onPlan(plan) }, [plan, onPlan])
   const state: State = { budget: Number(budget) || null, brand: topics, avoid: terms(avoid), exclude, include }
 
   async function run(work: () => Promise<void>) {
@@ -34,13 +36,22 @@ export default function PlanScreen({ health, onPlan }: { health?: Health; onPlan
   }
   function show(next: Plan, s: State) {
     if (plan && built && key(built) !== key(s)) setPast(p => [...p, { state: built, plan }].slice(-10))
-    setPlan(next); setBuilt(s)
+    setPlan(next); setBuilt(s); setCmp(undefined)
   }
   function fill(s: State) { setTopics(s.brand); setBudget(String(s.budget ?? '')); setAvoid(s.avoid.join(', ')); setExclude(s.exclude); setInclude(s.include) }
-  const send = (text: string) => run(async () => {
+  function undo() {
+    const last = past[past.length - 1]
+    if (!last) return setMessage('There is nothing to undo.')
+    setPast(past.slice(0, -1)); setPlan(last.plan); setBuilt(last.state); fill(last.state)
+    setCmp(undefined); setGoal(''); setMessage('Went back one version.')
+  }
+  const send = (text: string) => isUndo(text) ? undo() : run(async () => {
     const j = await api<{ reply: string; state: State; plan: Plan | null; clear?: boolean }>('/api/chat', { message: text, state })
-    fill(j.state); setGoal(''); setLog(l => [...l, { you: text, reply: j.reply }].slice(-6))
-    if (j.clear) setPlan(undefined)
+    fill(j.state); setGoal(''); setLog(l => [...l, { you: text, reply: j.reply }].slice(-20))
+    if (j.clear) {
+      if (plan && built) setPast(p => [...p, { state: built, plan }].slice(-10))
+      setPlan(undefined); setBuilt(undefined); setCmp(undefined)
+    }
     if (j.plan) show(j.plan, j.state)
   })
   const approve = () => run(async () => {
@@ -57,6 +68,7 @@ export default function PlanScreen({ health, onPlan }: { health?: Health; onPlan
         <label>Describe your goal or ask for a change<textarea rows={3} maxLength={500} value={goal} onChange={e => setGoal(e.target.value)} /></label>
         <div className="examples"><span className="mute">Try an example: </span>{EXAMPLES.map(x => <button className="quiet" key={x} onClick={() => setGoal(x)}>{x}</button>)}</div>
         <button disabled={busy || !goal.trim()} onClick={() => send(goal)}>Send</button>
+        <button className="quiet" disabled={busy || !past.length} onClick={undo}>Undo</button>
         <ul aria-live="polite">{log.map((l, i) => <li key={i}><b>You:</b> {l.you}<br />{l.reply}</li>)}</ul>
         <fieldset><legend>Topics</legend>{health?.topics.map(t => <label className="topic" key={t}>
           <input type="checkbox" checked={topics.includes(t)} onChange={() => setTopics(topics.includes(t) ? topics.filter(x => x !== t) : [...topics, t])} />{t}</label>)}</fieldset>
@@ -90,7 +102,9 @@ export default function PlanScreen({ health, onPlan }: { health?: Health; onPlan
           {plan.gave_up.length > 0 && <h3>Left out</h3>}
           {plan.gave_up.map(g => <p className="mute" key={g.creator}>{g.creator}: {n(g.typical_views)} typical views, {g.why}. <button className="quiet" disabled={busy} onClick={() => send(`why not ${g.creator}`)}>Why not?</button></p>)}
           {past.length > 0 && <h3>Earlier versions</h3>}
-          {past.map((v, i) => <p key={i}>Version {i + 1}: budget ₹{n(v.plan.budget)}, {v.plan.picks.length} creators, about {n(v.plan.rough_total_views)} views. <button className="quiet" disabled={busy} onClick={() => { show(v.plan, v.state); fill(v.state) }}>Restore</button></p>)}
+          {past.map((v, i) => <p key={i}>Version {i + 1}: budget ₹{n(v.plan.budget)}, {v.plan.picks.length} creators, about {n(v.plan.rough_total_views)} views. <button className="quiet" disabled={busy} onClick={() => { show(v.plan, v.state); fill(v.state) }}>Restore</button> <button className="quiet" aria-expanded={cmp === i} onClick={() => setCmp(cmp === i ? undefined : i)}>{cmp === i ? 'Hide' : 'Compare'}</button></p>)}
+          {cmp !== undefined && past[cmp] && <table><thead><tr><td /><th>Version {cmp + 1}</th><th>Current</th></tr></thead>
+            <tbody>{compare(past[cmp].plan, plan).map(r => <tr key={r.label}><th scope="row">{r.label}</th><td>{r.then}</td><td>{r.now}</td></tr>)}</tbody></table>}
         </>}
         <p className="mute">{health?.notice}</p>
       </section>

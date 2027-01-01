@@ -18,3 +18,5 @@ svg{width:100%;max-width:320px;height:auto}pre{overflow:auto}th{color:var(--mute
 .meter{display:block;height:4px;background:var(--cyan);border-radius:2px;margin-top:3px}
 .hist{display:flex;align-items:flex-end;gap:2px;height:90px;max-width:420px}.hist i{flex:1;background:var(--violet);min-height:1px}
 .trio.trends{grid-template-columns:repeat(auto-fit,minmax(185px,1fr))}.examples button{font-size:.85rem;padding:5px 10px}
+table { border-collapse: collapse; width: 100%; }
+th, td { text-align: left; padding: 4px 8px; }
