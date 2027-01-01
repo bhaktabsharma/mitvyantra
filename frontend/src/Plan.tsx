@@ -37,8 +37,9 @@ export default function PlanScreen({ health, onPlan }: { health?: Health; onPlan
   }
   function fill(s: State) { setTopics(s.brand); setBudget(String(s.budget ?? '')); setAvoid(s.avoid.join(', ')); setExclude(s.exclude) }
   const send = (text: string) => run(async () => {
-    const j = await api<{ reply: string; state: State; plan: Plan | null }>('/api/chat', { message: text, state })
+    const j = await api<{ reply: string; state: State; plan: Plan | null; clear?: boolean }>('/api/chat', { message: text, state })
     fill(j.state); setGoal(''); setLog(l => [...l, { you: text, reply: j.reply }].slice(-6))
+    if (j.clear) setPlan(undefined)
     if (j.plan) show(j.plan, j.state)
   })
   const approve = () => run(async () => {

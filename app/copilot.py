@@ -15,6 +15,29 @@ STOP = ("cut|remove|drop|set|budget|keep|make|use|add|why|exclude|increase|reduc
 SEP = r"(?:\s*,\s*(?:(?:and|or)\s+)?|\s+(?:and|or)\s+|\s*&\s*)"
 AVOID = rf"\bavoid\s+{FILLER}*(\w[\w-]*(?:{SEP}{FILLER}*+(?!(?:{STOP})\b)(?!\d)\w[\w-]*)*)"
 HELP = 'Try "Why not C003?", "Remove C002", "Avoid giveaway" or "Cut the budget to ₹6,00,000".'
+DELTA = re.compile(r"\b(increase|raise|add|cut|reduce|lower|decrease|drop)\b[^.;\d₹]*?\bby\s+(₹|rs\.?|inr)?\s*"
+                   r"(\d[\d,]*(?:\.\d+)?)\s*(?:(lakhs?|lacs?|crores?|cr|l|k|percent)(?![a-z])|(%))?", re.I)
+NO = r"(?:\bno|\bnot|\bwithout|\bskip|\bdon'?t (?:include|want|use)|\bdo not (?:include|want|use)|(?<!don't )(?<!do not )\b(?:exclude|remove|drop))"
+CANNOT = ((r"subscribers?\b|\bsubs\b|followers?\b", "I cannot filter by creator size yet."),
+          (r"\bengagement\b", "I only predict views, not engagement, yet."),
+          (r"\badd\s+(?:creator\s+)?c\d{3}", "I cannot force a creator in yet. Ask Why not with the ID."))
+NEW_PRODUCT = r"\b(?:we(?: are|'re)?|i am|i'm)\s+(?:now\s+)?(?:selling|sell|launching|launch|promoting)\b"
+
+def budget_change(text, budget):
+    """(matched, new budget) for 'cut by 2 lakh' or 'raise the budget by 20%'."""
+    m = DELTA.search(text)
+    if not m:
+        return False, None
+    verb, currency, number, unit, percent = m.groups()
+    unit = (percent or unit or "").lower()
+    named = re.search(r"\b(budget|spend)", text, re.I)
+    if not (named or currency or unit.startswith(("la", "cr"))):
+        return False, None
+    if budget is None:
+        return True, None
+    amount = float(number.replace(",", ""))
+    amount = budget * amount / 100 if unit in ("%", "percent") else amount * UNITS.get(unit, 1)
+    return True, float(round(budget + amount if verb.lower() in ("increase", "raise", "add") else budget - amount))
 
 def money(text):
     budget = "budget" in text.lower()
@@ -50,13 +73,17 @@ def parse(text):
     topics = [n for n, p in TOPICS.items() if re.search(p, wanted)]
     if "sunscreen" in topics and "skincare" not in topics:
         topics.append("skincare")
+    dropped = [n for n, p in TOPICS.items()
+               if re.search(rf"{NO}\s+(?:any\s+|the\s+)?(?:{p})|(?:{p})\w*\s+(?:nahi|mat)\b", t)]
+    topics = [n for n in topics if n not in dropped]
+    avoid = avoided(t) + re.findall(r"\b(?:no|without|skip)\s+(tutorial|review|routine|haul)s?\b", t)
     action = "update"
     if ids and "why" in t:
         action = "why"
     elif ids and re.search(r"\b(remove|drop|exclude)\b", t):
         action = "remove"
     return {"action": action, "topics": topics, "creator": ids[0].upper() if ids else None,
-            "avoid": avoided(t)}
+            "avoid": avoid, "dropped": dropped}
 
 llm_calls = {}  # date -> count
 
@@ -101,8 +128,10 @@ def respond(message, state, planner):
     ready = bool(old["budget"] and old["brand"])
     previous = planner(old) if ready else None
 
+    notes = "".join(f" {note}" for pattern, note in CANNOT if re.search(pattern, message, re.I))
+
     def answer(reply, plan=None):
-        return {"reply": reply, "state": new, "plan": plan, "understood_by": by}
+        return {"reply": reply + notes, "state": new, "plan": plan, "understood_by": by}
 
     who = p["creator"]
     if not who and previous and re.search(r"\bwhy\b", message, re.I):
@@ -126,14 +155,24 @@ def respond(message, state, planner):
                           f"Simulated price {inr(card['price'])}. Audit: {card['audit']}.", previous)
         new["exclude"] = sorted(set(old["exclude"]) | {who})
     else:
-        new["budget"] = money(message) or old["budget"]
-        new["brand"] = p["topics"] or old["brand"]
+        relative, changed = budget_change(message, old["budget"])
+        new["budget"] = changed if relative else money(message) or old["budget"]
+        brand = [b for b in (p["topics"] or old["brand"]) if b not in p["dropped"]]
+        if old["brand"] and not p["topics"] and re.search(NEW_PRODUCT, message, re.I):
+            new["brand"] = []
+            return {**answer(f"I cannot plan for that product: this version only matches {', '.join(TOPICS)}. "
+                             "I cleared the old plan so it is not approved by mistake."), "clear": True}
+        if p["dropped"] and not brand:
+            notes += " That would leave no topic, so I kept the current ones."
+        elif p["dropped"] and brand == old["brand"]:
+            notes += f" {', '.join(p['dropped'])} is not a topic in this plan. Say Avoid to drop creators who posted about it."
+        new["brand"] = brand or old["brand"]
         new["avoid"] = sorted(set(old["avoid"]) | set(p["avoid"]))
 
     if len(new["avoid"]) > 20:
         new.update(old)
         return answer("I can avoid at most 20 terms, so nothing changed.")
-    if new["budget"] and not 0 < new["budget"] <= 1e9:
+    if new["budget"] is not None and not 0 < new["budget"] <= 1e9:
         new["budget"] = old["budget"]
         return answer("The budget must be above ₹0 and at most ₹100 crore.")
     if not new["budget"]:
@@ -141,7 +180,7 @@ def respond(message, state, planner):
     if not new["brand"]:
         return answer(f"Which product or audience is this for? I can match: {', '.join(TOPICS)}.")
     if new == old:
-        return answer(f"I did not find a change to make. {HELP}")
+        return answer(f"I did not find a change to make. {HELP}", previous)
     plan = planner(new)
     text = f"Plan uses {inr(plan['spent'])} of {inr(plan['budget'])}."
     if plan.get("solver") == "time limit":
