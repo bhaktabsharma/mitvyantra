@@ -2,6 +2,7 @@ import { Fragment, useEffect, useState } from 'react'
 import { api, Health, n, Plan, problem, save, State, terms, Version } from './api'
 import { compare, isUndo } from './compare'
 import { download, toCsv } from './export'
+import Stats from './Visuals'
 import Scenarios from './Scenarios'
 
 const key = (s: State) => JSON.stringify([s.budget, s.brand, s.avoid, s.exclude, s.include, s.max_creators ?? 10])
@@ -85,8 +86,12 @@ export default function PlanScreen({ health, onPlan }: { health?: Health; onPlan
   </>
 
   if (!plan && !log.length) return <main className="start"><section>
-    <h1>What should this campaign achieve?</h1>{composer}
-    <div className="examples">{EXAMPLES.map(x => <button className="quiet" key={x} onClick={() => setGoal(x)}>{x}</button>)}</div>
+    <span className="badge">Creator spend co-pilot</span>
+    <h1 className="hero">One sentence in. A creator plan you can defend.</h1>
+    <p className="mute">Say your goal and budget. Question any pick, change it, then approve.</p>
+    <div className="glass composer">{composer}</div>
+    <div className="examples">{EXAMPLES.map((x, i) => <button className="quiet" key={x} onClick={() => setGoal(x)}><b>{['Student launch', 'Haircare range', 'Tighter budget'][i]}</b>{x}</button>)}</div>
+    <ol className="steps">{[['Predict', 'Views estimated from past posts'], ['Allocate', 'Budget solved within visible limits'], ['Explain', 'Each pick says what would prove it wrong']].map(([title, text]) => <li className="glass" key={title}><b>{title}</b>{text}</li>)}</ol>
   </section></main>
 
   return <>
@@ -102,6 +107,7 @@ export default function PlanScreen({ health, onPlan }: { health?: Health; onPlan
           {stale && <p className="warn">This plan is out of date. <button onClick={() => build(state)}>Rebuild</button></p>}
           <h2>{picks.length ? `Fund ${picks.length} creators with ${posts} posts for ₹${n(plan.spent)} of ₹${n(plan.budget)}.` : `No creator could be funded: ${plan.unspent_reason}.`}</h2>
           <p>About <b>{n(plan.rough_total_views)}</b> views{plan.total_range && `, or ${n(plan.total_range[0])} to ${n(plan.total_range[1])} if every post runs low or high together (not backtested)`}.</p>
+          <Stats plan={plan} />
           <div className="chips">
             {built && <button className="quiet" onClick={() => chip(`Change the budget to ₹${n(built.budget ?? 0)}`)}>Budget ₹{n(built.budget ?? 0)}</button>}
             {built?.brand.filter(t => health?.topics.includes(t)).map(t => <button className="quiet" key={t} onClick={() => chip(`Do not include ${t}`)}>{t}</button>)}
