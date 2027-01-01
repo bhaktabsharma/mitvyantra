@@ -51,7 +51,9 @@ def make_plan(c, budget, rate=0.5, floor=5000, max_posts=2):
         raise ValueError("Creator data has a missing or out-of-range number")
     if not c.status.isin(["no unusual pattern", "check", "not enough data"]).all():
         raise ValueError("Unknown audit status")
+    wide = c.get("abstain", pd.Series(False, index=c.index))  # insufficient evidence
     clean = c.status == "no unusual pattern"
+    clean &= ~wide
     eligible = (c.fit >= 0.1) & (c.avoid == 0)
     # Policy: unclear creators count at the low estimate, get one post and limited money.
     value = (np.where(clean, c.pred, c.low) * (0.5 + 0.5 * c.fit)
@@ -80,7 +82,8 @@ def make_plan(c, budget, rate=0.5, floor=5000, max_posts=2):
         why_not[name] = ("uses a term to avoid" if r.avoid else
                          "too little on the brand's topics" if r.fit < 0.1 else
                          "price is above the per-creator limit" if most[i] == 0 else
-                         "less value for the money than the picks")
+                         "its range is very wide, so it counts at its low estimate" if r.get("abstain", False)
+                         else "less value for the money than the picks")
     picks = [{"creator": n, "posts": int(k), "cost": float(price[n] * k),
               "usual_views": int(c.usual[n]), "typical_views_per_post": int(c.pred[n]),
               "range_80": [int(c.low[n]), int(c.high[n])], "topic_fit": float(c.fit[n]),
@@ -113,6 +116,7 @@ def candidates(posts, model, brand, avoid, as_of, seconds=None):
     ticks.append(time.perf_counter())
     c = intel.join(audit(posts, as_of, brand, avoid), how="inner")
     ticks.append(time.perf_counter())
+    c["abstain"] = np.log1p(c.high) - np.log1p(c.low) > model["max_width"]
     if seconds is not None:
         seconds.extend(np.diff(ticks))
     c = c.rename(index=aliases(posts))

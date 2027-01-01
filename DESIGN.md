@@ -55,3 +55,4 @@ flowchart LR
   A --> O
   O --> R[Plan, disagreements, evidence]
 ```
+Very wide ranges count as insufficient evidence (low estimate, one post, capped spend), but only if they proved clearly less accurate on the calibration data.

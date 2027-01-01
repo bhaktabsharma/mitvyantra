@@ -18,6 +18,7 @@ def fixture(n=200):
                          "title": title, "tags": "a,b"})
     return pd.DataFrame(rows)
 
+PLANTED = ("E7", 4)  # demo creator with the odd like rate, and its view multiplier
 # Invented topic odds (first post, last post) so the demo trends move.
 DEMO_TOPICS = {"sunscreen": (.1, .45), "skincare": (.35, .3), "makeup": (.15, .15), "haircare": (.35, .1), "college": (.15, .2)}
 
@@ -35,8 +36,8 @@ def build(folder):
         parts.append(f)
     demo = pd.concat(parts, ignore_index=True)
     # Planted cases so the audit and avoid-term screens have something to show.
-    odd = demo.channel_id == "E7"
-    demo.loc[odd, "view_count"] *= 5
+    odd = demo.channel_id == PLANTED[0]
+    demo.loc[odd, "view_count"] *= PLANTED[1]
     demo.loc[odd, "title"] += " sunscreen skincare"  # on every post, so its topic fit is high
     demo.loc[odd, "like_count"] = demo.loc[odd, "view_count"] // 250  # like rate far below everyone else's
     demo.loc[(demo.channel_id == "B2") & (demo.upload_date >= "2018-10-01"), "title"] += " giveaway"

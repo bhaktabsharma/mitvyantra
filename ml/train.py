@@ -1,6 +1,7 @@
 """Influencer Intel: fit on older posts, choose on validation, calibrate an 80% range, test later."""
 import argparse
 import json
+import sys
 from pathlib import Path
 import joblib
 import numpy as np
@@ -47,9 +48,22 @@ def features(posts):
 def mae(y, p):
     return float(np.mean(np.abs(y - p)))
 
+def diagnostics(y, pred, inside, history):
+    """Calibration by group and the spread of errors, all on the test posts."""
+    def table(codes, names):
+        return [{"group": names[i], "n": int(m.sum()), "predicted": float(np.exp(np.median(pred[m]))),
+                 "actual": float(np.exp(np.median(y[m]))), "coverage": float(inside[m].mean())}
+                for i in np.unique(codes) for m in [codes == i]]
+    band = np.digitize(pred, np.quantile(pred, [0.2, 0.4, 0.6, 0.8]))
+    counts, edges = np.histogram(y - pred, bins=15)
+    return {"calibration": {"by_prediction": table(band, ["lowest fifth", "second", "middle", "fourth", "highest fifth"]),
+                            "by_history": table(np.digitize(history, [10, 30, 100]),
+                                                ["under 10 posts", "10 to 29", "30 to 99", "100 or more"])},
+            "residuals": {"counts": counts.tolist(), "edges": edges.tolist()}}
+
 def check_model(model):
     """Refuse a model file that this code and library version did not produce."""
-    if (not {"point", "low", "high", "margin", "features"} <= set(model) or model["features"] != FEATURES
+    if (not {"point", "low", "high", "margin", "features", "max_width"} <= set(model) or model["features"] != FEATURES
             or model.get("sklearn", "").split(".")[:2] != sklearn.__version__.split(".")[:2]):
         raise ValueError("The model file is out of date. Run: python -m ml.train")
     return model
@@ -77,6 +91,18 @@ def train(posts, outdir):
     level = min(1.0, np.ceil((len(ca) + 1) * 0.8) / len(ca))
     margin = float(np.quantile(score, level, method="higher"))
 
+    # Abstain on the widest 5% of ranges, but only if they really were less accurate on the calibration slice.
+    width = high.predict(ca[FEATURES]) - low.predict(ca[FEATURES]) + 2 * margin
+    limit = float(np.quantile(width, 0.95))
+    error, widest = np.abs(ca.target.to_numpy() - models[best].predict(ca[FEATURES])), width > limit
+    active = False
+    if widest.sum() > 1 and (~widest).sum() > 1:  # the gap must exceed two standard errors, not just be positive
+        a, b = error[widest], error[~widest]
+        gap, noise = a.mean() - b.mean(), np.sqrt(a.var(ddof=1) / len(a) + b.var(ddof=1) / len(b))
+        print(f"abstention check: gap {gap:.3f}, standard error {noise:.3f}", file=sys.stderr)
+        active = bool(gap > 2 * noise)
+    max_width = limit if active else float("inf")
+
     y = te.target.to_numpy()
     pred = models[best].predict(te[FEATURES])
     lo = np.minimum(low.predict(te[FEATURES]) - margin, pred)
@@ -98,6 +124,11 @@ def train(posts, outdir):
                       for f in np.unique(te.fmt) for m in [te.fmt.to_numpy() == f]},
         "llm_baseline": "not run", "disclosure": EVALUATION,
         "synthetic": "synthetic" in posts}
+    report.update(diagnostics(y, pred, inside, te.n_history.to_numpy()))
+    wide = (hi - lo) > max_width
+    report["abstention"] = {"active": active, "share_of_test": float(wide.mean()),
+                            "mae_abstained": mae(y[wide], pred[wide]) if wide.any() else None,
+                            "mae_kept": mae(y[~wide], pred[~wide]) if (~wide).any() else None}
     rest = [f for f in FEATURES if f not in ("momentum", "fmt_lift", "n_fmt")]
     report["mae_log_without_momentum_and_format"] = mae(
         y, clone(models[best]).fit(tr[rest], tr.target).predict(te[rest]))
@@ -110,7 +141,7 @@ def train(posts, outdir):
         pred_views=views(pred), low_views=views(lo), high_views=views(hi)
     ).to_csv(out / "test_predictions.csv", index=False)
     joblib.dump({"point": models[best], "low": low, "high": high, "margin": margin,
-                 "features": FEATURES, "sklearn": sklearn.__version__}, out / "intel.joblib")
+                 "features": FEATURES, "max_width": max_width, "sklearn": sklearn.__version__}, out / "intel.joblib")
     (out / "evaluation.json").write_text(json.dumps(report, indent=2))
     return report
 

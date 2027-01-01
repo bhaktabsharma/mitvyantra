@@ -6,7 +6,7 @@ from app import copilot, server
 from ml.engine import make_plan, run, scenarios
 from ml.ingest import process
 from ml.synthetic import build, fixture
-from ml.train import check_model
+from ml.train import check_model, train
 from tests.test_engine import candidates
 
 KEY = "test-key-16chars"
@@ -64,3 +64,12 @@ def test_scenarios_keep_within_each_budget(tmp_path):
     assert all(r["spent"] <= r["budget"] for r in out["budgets"] + out["alternatives"])
     assert out["alternatives"][0]["spent"] == out["budgets"][2]["spent"]
     assert TestClient(server.app).post("/api/scenarios", json={}).status_code == 422
+
+def test_diagnostics_count_every_test_post(tmp_path):
+    report = train(process(fixture(), KEY)[0], tmp_path)
+    assert sum(r["n"] for r in report["calibration"]["by_history"]) == report["rows"]["test"]
+    assert sum(report["residuals"]["counts"]) == report["rows"]["test"]
+
+def test_wide_ranges_are_capped():
+    picks = make_plan(candidates().assign(abstain=True), 1e5)["picks"]
+    assert all(p["posts"] == 1 and p["cost"] <= 15_000 for p in picks) and sum(p["cost"] for p in picks) <= 30_000

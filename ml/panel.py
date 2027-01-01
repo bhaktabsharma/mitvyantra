@@ -22,7 +22,7 @@ def panel(c, trends, plan, unflagged, avoid, posts_read, seconds):
               [f"{n}: {int(r.pred):,} predicted views per post" for n, r in top.iterrows()],
               [f"{n}: usual {int(r.usual):,} views" for n, r in top.iterrows()],
               [f"{n}: 80% range {int(r.low):,} to {int(r.high):,}" for n, r in top.iterrows()],
-              [], [EVALUATION]),
+              [f"{n}: range too wide to rely on" for n, r in top.iterrows() if r.get("abstain", False)], [EVALUATION]),
         agent("Campaign Auditor", seconds[2], [f"{len(c)} creators", f"Avoid terms: {', '.join(avoid) or 'none'}"],
               [f"{len(c) - len(flagged)} with no unusual pattern, {len(flagged)} to check or lacking data",
                f"{int((c.avoid > 0).sum())} used an avoid term"],
@@ -46,6 +46,8 @@ def panel(c, trends, plan, unflagged, avoid, posts_read, seconds):
             against.append(("Campaign Auditor", "little on the brand's topics", "Hard rule: excluded whatever the prediction."))
         elif r.status != CLEAN:
             against.append(("Campaign Auditor", r.notes or r.status, "Not proof, so: low estimate, one post, at most 15% of budget."))
+        if r.get("abstain", False):
+            against.append(("Influencer Intel", "its own range is very wide", "Counted at the low estimate, one post, at most 15% of budget."))
         if falling(n):
             against.append(("Trend Scout", f"{r.topic} share forecast to fall", "Value lowered by the fall, at most 20%."))
         if against:

@@ -30,7 +30,7 @@ export type SortKey = 'predicted_views' | 'usual_views' | 'topic_fit'
 export const rank = (list: Creator[], by: SortKey, query: string) =>
   list.filter(c => c.creator.toLowerCase().includes(query.trim().toLowerCase())).sort((a, b) => b[by] - a[by])
 export type Trend = { now: number; forecast: number; range: [number, number]; beats_no_change: boolean; posts: number; held_out_windows: number; held_out_mae: { chosen: number; no_change: number }; history: number[] }
-export type Evaluation = { chosen: string; rows: Record<string, number>; test_mae_log: Record<string, number>; test_rmse_log: number; test_r2: number; coverage_of_80_range: number; by_format: Record<string, { n: number; model_mae: number; median_mae: number; coverage: number }> }
+export type Evaluation = { chosen: string; rows: Record<string, number>; test_mae_log: Record<string, number>; test_rmse_log: number; test_r2: number; coverage_of_80_range: number; calibration?: Record<string, { group: string; n: number; predicted: number; actual: number; coverage: number }[]>; residuals?: { counts: number[]; edges: number[] }; abstention?: { active: boolean; share_of_test: number; mae_abstained: number | null; mae_kept: number | null }; by_format: Record<string, { n: number; model_mae: number; median_mae: number; coverage: number }> }
 export type Evidence = { demo: boolean; data: Record<string, unknown> | null; model: Evaluation | null; plan_test: unknown; language_model: unknown }
 export const pct = (x: number) => `${(100 * x).toFixed(1)}%`
 export const flagged = (c: Creator) => c.audit !== 'no unusual pattern' || c.uses_avoid || c.topic_fit < 0.1
