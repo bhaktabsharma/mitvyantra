@@ -3,7 +3,7 @@ import { api, Creator, flagged, problem, rank, terms } from './api'
 
 test('avoid terms are trimmed, lowercased and unique', () => expect(terms(' Bet, bet ,,alcohol')).toEqual(['bet', 'alcohol']))
 test('form problems are reported', () => {
-  const s = { budget: 100, brand: ['skincare'], avoid: [], exclude: [] }
+  const s = { budget: 100, brand: ['skincare'], avoid: [], exclude: [], include: [] }
   expect(problem({ ...s, brand: [] })).toMatch('topic')
   expect(problem({ ...s, budget: 0 })).toMatch('budget')
   expect(problem(s)).toBe('')

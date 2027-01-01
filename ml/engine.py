@@ -57,7 +57,7 @@ def why_unspent(left, budget, price, count, most, clean, eligible):
         return "the only posts that fit are from creators under review, who are capped at 30% of the budget together"
     return "the solver found no better combination within its tolerance"
 
-def make_plan(c, budget, rate=0.5, floor=5000, max_posts=2):
+def make_plan(c, budget, rate=0.5, floor=5000, max_posts=2, include=()):
     if not (np.isfinite(budget) and budget > 0):
         raise ValueError("Budget must be a positive number")
     if c.empty:
@@ -79,7 +79,20 @@ def make_plan(c, budget, rate=0.5, floor=5000, max_posts=2):
     most = np.minimum(np.floor(limit / price), np.where(clean, max_posts, 1))
     most = np.where(eligible, most, 0)
     spend = np.vstack([price, price * ~clean])
-    res = milp(-value.to_numpy(), integrality=np.ones(len(c)), bounds=Bounds(0, most),
+    absent = sorted(set(include) - set(c.index))
+    if absent:
+        raise ValueError(f"There is no active creator {', '.join(absent)} in this plan's data.")
+    forced = c.index.isin(include).astype(int)
+    for i in np.flatnonzero(forced):
+        if most[i] == 0:
+            r = c.iloc[i]
+            why = ("they use a term you asked to avoid" if r.avoid else
+                   "too little of their content is on your topics" if r.fit < 0.1 else "their price is above the per-creator limit")
+            raise ValueError(f"I cannot add {c.index[i]}: {why}.")
+    needed = spend @ forced
+    if needed[0] > budget or needed[1] > 0.3 * budget:
+        raise ValueError(f"The added creators ({', '.join(sorted(include))}) do not fit the budget limits.")
+    res = milp(-value.to_numpy(), integrality=np.ones(len(c)), bounds=Bounds(forced, most),
                constraints=LinearConstraint(spend, -np.inf, [budget, 0.3 * budget]),
                options={"time_limit": 20})
     if res.x is None:
@@ -87,7 +100,7 @@ def make_plan(c, budget, rate=0.5, floor=5000, max_posts=2):
     count = pd.Series(np.round(res.x).astype(int), index=c.index)
 
     cost = count * price
-    if not ((count >= 0).all() and (count <= most).all() and cost.sum() <= budget + 1e-6
+    if not ((count >= forced).all() and (count <= most).all() and cost.sum() <= budget + 1e-6
             and cost[~clean].sum() <= 0.3 * budget + 1e-6):
         raise RuntimeError("The solver result breaks a constraint")
 
@@ -151,12 +164,17 @@ def prepare(posts, model, brand, avoid, as_of, exclude, seconds=None):
         raise ValueError("No creators left after exclusions")
     return c, trends, as_of
 
-def scenarios(posts, model, budget=1_000_000, brand=("skincare", "sunscreen"), avoid=(), as_of=None, exclude=()):
+def scenarios(posts, model, budget=1_000_000, brand=("skincare", "sunscreen"), avoid=(), as_of=None, exclude=(), include=()):
     """Solve again at other budgets and under other rules. No constraint is ever relaxed."""
     c = prepare(posts, model, brand, avoid, as_of, exclude)[0]
 
     def solve(label, limit, pool=c, **rules):
-        plan = make_plan(pool, limit, **rules)
+        try:
+            plan = make_plan(pool, limit, include=include, **rules)
+        except ValueError:
+            if not include:
+                raise
+            plan, label = make_plan(pool, limit, **rules), f"{label} (added creators do not fit)"
         bought = {x["creator"]: x["posts"] for x in plan["picks"]}
         return {"label": label, "budget": limit, "spent": plan["spent"], "posts": sum(bought.values()), "creators": sorted(bought),
                 "typical_views": int(sum(c.pred[name] * k for name, k in bought.items())),
@@ -170,11 +188,11 @@ def scenarios(posts, model, budget=1_000_000, brand=("skincare", "sunscreen"), a
             "alternatives": alternatives}
 
 def run(posts, model, budget=1_000_000, brand=("skincare", "sunscreen"), avoid=(), as_of=None,
-        exclude=()):
+        exclude=(), include=()):
     seconds = []
     c, trends, as_of = prepare(posts, model, brand, avoid, as_of, exclude, seconds)
-    plan = make_plan(c, budget)
-    unflagged = make_plan(c.assign(status=CLEAN), budget)  # what-if, only to show the audit's effect
+    plan = make_plan(c, budget, include=include)
+    unflagged = make_plan(c.assign(status=CLEAN), budget, include=include)  # what-if, only to show the audit's effect
     read = int((pd.to_datetime(posts.upload_date) < as_of).sum())
     return {"as_of": str(as_of.date()), **plan, "trends": trends,
             **panel(c, trends, plan, unflagged, avoid, read, seconds)}

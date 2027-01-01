@@ -30,7 +30,7 @@ def test_new_product_clears_plan(monkeypatch):
 
 def test_format_and_unsupported(monkeypatch):
     assert ask("No tutorials please", monkeypatch)["state"]["avoid"] == ["tutorial"]
-    for message in ("Only creators under 50k subscribers", "Focus on engagement", "add C005"):
+    for message in ("Only creators under 50k subscribers", "Focus on engagement"):
         assert "yet" in ask(message, monkeypatch)["reply"]
 
 @pytest.mark.parametrize("message,budget", [

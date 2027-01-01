@@ -3,6 +3,7 @@ import logging
 import os
 import re
 import time
+from fastapi import HTTPException
 from app.intent import PROMPT, Intent
 from ml.agents import TOPICS
 
@@ -25,8 +26,7 @@ CHANGES = [re.compile(p, re.I) for p in (
 VAGUE = re.compile(rf"\b(?:increase|raise|cut|reduce|lower|decrease)\b(?:\s+(?:the|our|my))?(?:\s+(?:budget|spend))?\s+{AMT}", re.I)
 NO = r"(?:\bno|\bnot|\bwithout|\bskip|\bdon'?t (?:include|want|use)|\bdo not (?:include|want|use)|(?<!don't )(?<!do not )\b(?:exclude|remove|drop))"
 CANNOT = {"creator_size": (r"subscribers?\b|\bsubs\b|followers?\b", "I cannot filter by creator size yet."),
-          "engagement": (r"\bengagement\b", "I only predict views, not engagement, yet."),
-          "add_creator": (r"\badd\s+(?:creator\s+)?c\d{3}", "I cannot force a creator in yet. Ask Why not with the ID.")}
+          "engagement": (r"\bengagement\b", "I only predict views, not engagement, yet.")}
 NEW_PRODUCT = r"\b(?:we(?: are|'re)?|i am|i'm)\s+(?:now\s+)?(?:selling|sell|launching|launch|promoting)\b"
 
 def budget_change(text, budget):
@@ -90,8 +90,10 @@ def parse(text):
     action = "update"
     if ids and "why" in t:
         action = "why"
-    elif ids and re.search(r"\b(remove|drop|exclude)\b", t):
+    elif ids and re.search(r"\b(remove|drop|exclude)\b|(?:don'?t|do not) (?:add|include)", t):
         action = "remove"
+    elif ids and re.search(r"\b(add|include)\b", t):
+        action = "add"
     unsupported = [k for k, (pattern, _) in CANNOT.items() if re.search(pattern, t)]
     if not topics and re.search(NEW_PRODUCT, t):
         unsupported.append("product")
@@ -130,6 +132,23 @@ def understand(text):
         logging.warning("Language model unavailable: %s", type(error).__name__)
         return base, "rules"
 
+def what_if(who, state, previous, planner):
+    """Solve again with one creator forced in, and say what that costs."""
+    try:
+        forced = planner({**state, "include": sorted({*state.get("include", []), who})})
+    except HTTPException as error:
+        if error.status_code != 422:
+            raise
+        return error.detail
+    before, after = ({x["creator"]: x for x in plan["picks"]} for plan in (previous, forced))
+    lost = [f"{n} ({x['posts'] - after.get(n, {}).get('posts', 0)} post(s))" for n, x in before.items()
+            if x["posts"] > after.get(n, {}).get("posts", 0)]
+    gained = [n for n, x in after.items() if n != who and x["posts"] > before.get(n, {}).get("posts", 0)]
+    extra = f", also adding posts for {', '.join(gained)}" if gained else ""
+    change = forced["rough_total_views"] - previous["rough_total_views"]
+    return (f"Forced in, {who} gets {after[who]['posts']} post(s) for {inr(after[who]['cost'])}, replacing "
+            f"{', '.join(lost) or 'nothing'}{extra}. Rough total views change: {change:+,}. Say Add {who} to do it.")
+
 def respond(message, state, planner):
     p, by = understand(message)
     old = {**state}
@@ -151,6 +170,8 @@ def respond(message, state, planner):
     if who and p["action"] in ("why", "remove"):
         if not previous:
             return answer("Tell me the goal and budget first.")
+        if p["action"] == "why" and who in old["exclude"]:
+            return answer(f"You removed {who}. Say Add {who} to bring them back.", previous)
         card = previous["creators"].get(who)
         if not card:
             return answer(f"There is no active creator {who} in this plan's data.")
@@ -161,9 +182,16 @@ def respond(message, state, planner):
             low, high = card["range_80"]
             return answer(f"{lead} Typical views per post {card['typical_views']:,} (80% range "
                           f"{low:,} to {high:,}), against a usual {card['usual_views']:,}. "
-                          f"Simulated price {inr(card['price'])}. Audit: {card['audit']}.", previous)
+                          f"Simulated price {inr(card['price'])}. Audit: {card['audit']}."
+                          + ("" if pick else " " + what_if(who, old, previous, planner)), previous)
         new["exclude"] = sorted(set(old["exclude"]) | {who})
+        new["include"] = [x for x in old.get("include", []) if x != who]
     else:
+        if who and p["action"] == "add":
+            new["include"] = sorted(set(old.get("include", [])) | {who})
+            new["exclude"] = [x for x in old["exclude"] if x != who]
+            if len(set(re.findall(r"\bc\d{3,}\b", message.lower()))) > 1:
+                notes += f" I only added {who}; send the others one at a time."
         relative, changed, question = budget_change(message, old["budget"])
         if question:
             return answer(question, previous)
@@ -193,10 +221,19 @@ def respond(message, state, planner):
         return answer(f"Which product or audience is this for? I can match: {', '.join(TOPICS)}.")
     if new == old:
         return answer(f"I did not find a change to make. {HELP}", previous)
-    plan = planner(new)
+    try:
+        plan = planner(new)
+    except HTTPException as error:
+        if error.status_code != 422:
+            raise
+        new.clear()
+        new.update(old)
+        return answer(f"{error.detail} Nothing changed.", previous)
     text = f"Plan uses {inr(plan['spent'])} of {inr(plan['budget'])}."
     if plan.get("solver") == "time limit":
         text += " The solver hit its time limit, so this may not be the best plan."
+    if new.get("include"):
+        text += f" Kept in at your request: {', '.join(new['include'])}."
     if new["avoid"]:
         text += f" Avoiding: {', '.join(new['avoid'])}."
     if previous:

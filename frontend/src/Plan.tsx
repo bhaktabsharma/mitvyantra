@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { api, Health, n, Plan, problem, save, State, terms, Version } from './api'
 import Scenarios from './Scenarios'
 
-const key = (s: State) => JSON.stringify([s.budget, s.brand, s.avoid, s.exclude])
+const key = (s: State) => JSON.stringify([s.budget, s.brand, s.avoid, s.exclude, s.include])
 const EXAMPLES = ['We want college students to notice our new sunscreen.', 'Launch a haircare range with ₹10 lakh, avoid giveaway.']
 
 export default function PlanScreen({ health, onPlan }: { health?: Health; onPlan: (p: Plan) => void }) {
@@ -11,6 +11,7 @@ export default function PlanScreen({ health, onPlan }: { health?: Health; onPlan
   const [budget, setBudget] = useState('')
   const [avoid, setAvoid] = useState('')
   const [exclude, setExclude] = useState<string[]>([])
+  const [include, setInclude] = useState<string[]>([])
   const [plan, setPlan] = useState<Plan>()
   const [built, setBuilt] = useState<State>()
   const [log, setLog] = useState<{ you: string; reply: string }[]>([])
@@ -19,7 +20,7 @@ export default function PlanScreen({ health, onPlan }: { health?: Health; onPlan
   const [busy, setBusy] = useState(false)
 
   useEffect(() => { if (plan) onPlan(plan) }, [plan, onPlan])
-  const state: State = { budget: Number(budget) || null, brand: topics, avoid: terms(avoid), exclude }
+  const state: State = { budget: Number(budget) || null, brand: topics, avoid: terms(avoid), exclude, include }
 
   async function run(work: () => Promise<void>) {
     setBusy(true); setMessage('')
@@ -35,7 +36,7 @@ export default function PlanScreen({ health, onPlan }: { health?: Health; onPlan
     if (plan && built && key(built) !== key(s)) setPast(p => [...p, { state: built, plan }].slice(-10))
     setPlan(next); setBuilt(s)
   }
-  function fill(s: State) { setTopics(s.brand); setBudget(String(s.budget ?? '')); setAvoid(s.avoid.join(', ')); setExclude(s.exclude) }
+  function fill(s: State) { setTopics(s.brand); setBudget(String(s.budget ?? '')); setAvoid(s.avoid.join(', ')); setExclude(s.exclude); setInclude(s.include) }
   const send = (text: string) => run(async () => {
     const j = await api<{ reply: string; state: State; plan: Plan | null; clear?: boolean }>('/api/chat', { message: text, state })
     fill(j.state); setGoal(''); setLog(l => [...l, { you: text, reply: j.reply }].slice(-6))
@@ -46,7 +47,7 @@ export default function PlanScreen({ health, onPlan }: { health?: Health; onPlan
     const j = await api<{ saved: boolean; file: string; plan: Plan }>('/api/approve', built)
     setPlan(j.plan); setMessage(j.saved ? `Approved and saved as ${j.file}.` : 'Approved. Download the plan to keep it.')
   })
-  const remove = (id: string) => { const next = [...exclude, id]; setExclude(next); build({ ...state, exclude: next }) }
+  const remove = (id: string) => { const next = [...exclude, id], kept = include.filter(x => x !== id); setExclude(next); setInclude(kept); build({ ...state, exclude: next, include: kept }) }
   const stale = !built || key(built) !== key(state)
 
   return <>
@@ -62,6 +63,7 @@ export default function PlanScreen({ health, onPlan }: { health?: Health; onPlan
         <label>Budget (₹)<input inputMode="numeric" value={budget} onChange={e => setBudget(e.target.value.replace(/\D/g, ''))} /></label>
         <label>Avoid terms, separated by commas<input value={avoid} onChange={e => setAvoid(e.target.value)} /></label>
         <button disabled={busy} onClick={() => build(state)}>{busy ? 'Working…' : 'Build plan'}</button>
+        {include.length > 0 && <button className="quiet" onClick={() => setInclude([])}>Stop forcing: {include.join(', ')}</button>}
         {exclude.length > 0 && <button className="quiet" onClick={() => setExclude([])}>Restore removed: {exclude.join(', ')}</button>}
         <p role="status">{message}</p>
       </section>

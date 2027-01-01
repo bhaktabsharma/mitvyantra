@@ -43,6 +43,7 @@ class State(BaseModel):
     brand: list[Word] = Field([], max_length=10)
     avoid: list[Word] = Field([], max_length=20)
     exclude: list[Word] = Field([], max_length=200)
+    include: list[Word] = Field([], max_length=20)
 
 class Message(BaseModel):
     message: str = Field(min_length=1, max_length=500)
@@ -64,7 +65,7 @@ def _plan(s, solve=run):
     if not brand:
         raise HTTPException(422, "Unknown brand topic")
     try:
-        plan = solve(posts, model, s["budget"], brand, s["avoid"], exclude=s["exclude"])
+        plan = solve(posts, model, s["budget"], brand, s["avoid"], exclude=s["exclude"], include=s.get("include", []))
         return {**plan, "synthetic": is_synthetic(DATA), "notice": f"{EVALUATION} {SCOPE}"}
     except ValueError as error:
         raise HTTPException(422, str(error)) from error
