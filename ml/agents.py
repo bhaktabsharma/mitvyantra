@@ -88,4 +88,10 @@ def audit(posts, as_of, brand, avoid=()):
         for score, spikes in zip(z, a.spikes)]
     a["status"] = np.select([(a.posts < 10) | a.like_rate.isna(), a["notes"] != ""],
                             ["not enough data", "check"], "no unusual pattern")
+    # Notes only: these thresholds are untested on real data, so they never change the status or the money.
+    latest = d.sort_values("upload_date").groupby("creator").tail(5).groupby("creator")["target"].max()
+    likes = recent["like_rate"].quantile([0.25, 0.75]).unstack()
+    watch = [("a recent post got over 10x usual views", latest.reindex(a.index) > np.log(10)),
+             ("like rates vary widely between posts", (likes[0.75] - likes[0.25]).reindex(a.index) > a.like_rate)]
+    a["notes"] = [", ".join([note] * bool(note) + [text for text, on in watch if on[name]]) for name, note in a.notes.items()]
     return a

@@ -30,7 +30,7 @@ Then try: `We want college students to notice our sunscreen, budget 10 lakh`, `w
 
 ## Reproduce `results/`
 
-Download `df_channels_en.tsv.gz` (about 6 MB), `yt_metadata_en.jsonl.gz` (13.6 GB) and `df_timeseries_en.tsv.gz` (571 MB) from <https://zenodo.org/records/4650046> into `data/raw/`. After `run.sh` has created `.venv`:
+Download `df_channels_en.tsv.gz` (about 6 MB), `yt_metadata_en.jsonl.gz` (13.6 GB) and `df_timeseries_en.tsv.gz` (571 MB) from <https://zenodo.org/records/4650046> into `data/raw/`, or run `sh scripts/fetch_data.sh` (Linux or WSL), which resumes and verifies checksums. After `run.sh` has created `.venv`:
 
 ```bash
 . .venv/bin/activate
