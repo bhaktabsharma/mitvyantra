@@ -2,23 +2,24 @@
 
 ```mermaid
 flowchart LR
-  D[YouNiverse posts] --> I[Ingest: validate, hash IDs, split by date]
-  I --> M[Influencer Intel: trained model, 80% range]
-  I --> T[Trend Scout]
-  I --> A[Campaign Auditor]
-  M --> E[Decision engine: integer programming]
-  T --> E
-  A --> E
-  G[Manager's words] --> C[Copilot: rules or language model] --> E
-  E --> W[FastAPI and one web page]
+  D[Public posts] --> N[Ingest: validate, hash IDs, split by date]
+  N --> I[Influencer Intel: trained model]
+  N --> T[Trend Scout: five fixed topics]
+  N --> A[Campaign Auditor: rules and statistics]
+  M[Manager] --> UI[React UI] --> API[FastAPI]
+  API --> C[Copilot: text rules, optional language model]
+  C --> O[Optimiser: integer programming]
+  I --> O
+  T --> O
+  A --> O
+  O --> R[Plan, reasons, disagreements] --> API
+  API <--> S[(SQLite: settings, approvals, call count)]
 ```
 
-- Figures come from data, the model, the manager or labelled simulations, never from a language model.
-- Conflicts: unclear audit results lower the value used and cap the spend. Trends are bounded.
-- The server is stateless apart from caches and approved plans, which are files.
-- Security: input limits, one shared rate limit, no secrets in code. There is no login, and
-  approved plans are lost on hosts without persistent disks.
-- One HTML page replaces the planned React app; PostgreSQL is not needed for this scope.
+- Numbers come from data, the model, the manager or labelled simulations. A language model's intent format has no number fields, and in replies it writes placeholders that code fills in.
+- Limits: at most 10 creators by default. A clean creator gets up to 2 posts and 25% of the budget. A flagged or uncertain one gets 1 post and 15%, and all of those together at most 30%.
+- Keywords beyond the five topics need at least 3 creators using them, and have no trend forecast of their own.
+- Security: input limits, rate limits, security headers, secrets only in environment variables, optional shared password. No user accounts; HTTPS comes from the host.
 
 ## Prediction origin and temporal audit
 Origin: a test post's publication date (model test), or the planning date `as_of` (plan and backtest).
@@ -41,18 +42,3 @@ The ablation in `evaluation.json` removes momentum and format lift; usual views 
 score zero. Report both. Windows overlap, and neither measures sponsorship return.
 
 Each agent reports status, inputs, findings, evidence, uncertainty, warnings, limitations and duration (`ml/panel.py`).
-
-## Architecture
-```mermaid
-flowchart LR
-  UI[React UI] --> API[FastAPI]
-  API --> C[Copilot: rules, optional language model reads intent]
-  C --> T[Trend Scout: share forecast]
-  C --> I[Influencer Intel: trained model]
-  C --> A[Campaign Auditor: rules and statistics]
-  T --> O[Budget optimiser: integer programming]
-  I --> O
-  A --> O
-  O --> R[Plan, disagreements, evidence]
-```
-Very wide ranges count as insufficient evidence (low estimate, one post, capped spend), but only if they proved clearly less accurate on the calibration data.

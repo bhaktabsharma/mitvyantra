@@ -5,3 +5,4 @@ data_demo/
 report.pdf
 frontend/node_modules
 frontend/dist
+.venv/
