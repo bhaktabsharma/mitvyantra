@@ -185,8 +185,10 @@ def what_if(who, state, previous, planner):
     gained = [n for n, x in after.items() if n != who and x["posts"] > before.get(n, {}).get("posts", 0)]
     extra = f", also adding posts for {', '.join(gained)}" if gained else ""
     change = forced["rough_total_views"] - previous["rough_total_views"]
+    note = (" A higher total here is not a better plan: the optimiser also marks down flagged creators, "
+            "weak topic fit and falling topics.") if change > 0 else ""
     return (f"Forced in, {who} gets {after[who]['posts']} post(s) for {inr(after[who]['cost'])}, replacing "
-            f"{', '.join(lost) or 'nothing'}{extra}. Rough total views change: {change:+,}. Say Add {who} to do it.")
+            f"{', '.join(lost) or 'nothing'}{extra}. Rough total views change: {change:+,}.{note} Say Add {who} to do it.")
 
 def respond(message, state, planner):
     p, by = understand(message)

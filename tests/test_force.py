@@ -48,3 +48,9 @@ def test_chat(monkeypatch):
 def test_creator_limit():
     plan = make_plan(creators(), 40000, max_creators=2)
     assert len(plan["picks"]) <= 2 and plan["total_range"][0] <= plan["total_range"][1] and plan["picks"][0]["confidence"]
+
+
+def test_flagged_creator_is_told_why():
+    c = creators()
+    c.loc["C001", "status"], c.loc["C001", "low"] = "check", 1
+    assert "low estimate" in make_plan(c, 80000)["why_not"]["C001"]

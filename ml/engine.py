@@ -118,6 +118,8 @@ def make_plan(c, budget, rate=0.5, floor=5000, max_posts=2, include=(), max_crea
                          "too little on the brand's topics" if r.fit < 0.1 else
                          "price is above the per-creator limit" if most[i] == 0 else
                          "its range is very wide, so it counts at its low estimate" if r.get("abstain", False)
+                         else "flagged for a check, so it is ranked on its low estimate" if r.status == "check" else
+                         "there is not enough data to audit it, so it is ranked on its low estimate" if r.status != CLEAN
                          else "less value for the money than the picks")
     spread = (c.high + 1) / (c.low + 1)  # confidence: low if flagged, high if clean and narrower than the median
     picks = [{"creator": n, "posts": int(k), "cost": float(price[n] * k),
